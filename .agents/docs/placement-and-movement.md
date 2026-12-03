@@ -1,7 +1,7 @@
 # Placement and movement
 
-In `bloqade.gemini`, a logical location holds an encoded block and a physical
-location holds one atom. Both kernel types let you choose starting locations.
+In `bloqade.gemini`, [logical kernels](gemini-logical.md) place encoded blocks
+and [physical kernels](gemini-physical.md) place individual atoms.
 Only `@physical.kernel` accepts `move_to` and `permute`.
 
 ## Choose the starting layout
@@ -12,9 +12,8 @@ Only `@physical.kernel` accepts `move_to` and `permute`.
   starts the first block in logical slot 2 and lets the compiler place the
   second. The compiler routes the blocks for subsequent gates.
 - In either kernel, `gemini.new_at(zone_id, word_id, site_id)` allocates one
-  qubit at an address in that kernel's architecture. It selects a logical home
-  site for a block or a physical site for an atom. Explicit starting addresses
-  must be distinct and known at compile time.
+  qubit at a starting address in that kernel's architecture. For a block,
+  choose a logical home site. Pins must be distinct and known at compile time.
 
 ## Arrange atoms in a physical kernel
 
@@ -32,3 +31,8 @@ To specify a destination, use `loc(zone, row, col)` for a grid coordinate or
 `cz_partner(address)` for the site paired with an address for a CZ gate.
 Both helpers live in `bloqade.lanes.dialects.arch`. The movement instructions
 live in `bloqade.lanes.dialects.arrange`.
+
+For a custom layout, use `bloqade.gemini.arch.ArchBuilder` to build an
+`ArchSpec` and `bloqade.gemini.visualize.arch.ArchVisualizer` to view it.
+To step through a kernel's moves, see
+[Simulate a kernel](simulation.md#simulate-a-kernel).

@@ -28,7 +28,9 @@ To install with pip, run `pip install bloqade`.
 
 ## Documentation
 
-The documentation is available at [https://queracomputing.github.io/bloqade/latest/](https://queracomputing.github.io/bloqade/latest/). We are at an early stage of completing the documentation with more details and examples, so comments and contributions are most welcome!
+See the [Bloqade documentation](https://queracomputing.github.io/bloqade/latest/)
+for the full SDK and the [Gemini guides](https://github.com/QuEraComputing/bloqade/tree/main/.agents/docs)
+for a short introduction to logical and physical kernels.
 
 ## Contributing
 
