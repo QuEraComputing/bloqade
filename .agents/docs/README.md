@@ -8,6 +8,9 @@ qubit in your program represents.
 - [Physical kernels](gemini-physical.md) operate on individual atoms. Start here
   to specify their gates, placement, and readout.
 
+See [Placement and movement](placement-and-movement.md) to choose starting
+sites for blocks or atoms and direct atom moves in a physical kernel.
+
 Both decorators compile a Python function into a Kirin method. See
 [Simulation and device emulation](simulation.md) to inspect and sample a
 compiled kernel or test a device submission locally.
