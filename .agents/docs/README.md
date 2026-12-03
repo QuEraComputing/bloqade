@@ -9,8 +9,8 @@ qubit in your program represents.
   to specify their gates, placement, and readout.
 
 Both decorators compile a Python function into a Kirin method. See
-[Simulating a kernel](simulation.md) to inspect the compiled circuit, compare
-noisy and noiseless runs, or interpret the samples.
+[Simulation and device emulation](simulation.md) to inspect and sample a
+compiled kernel or test a device submission locally.
 
 To model a custom layout, use `bloqade.gemini.arch.ArchBuilder` to build the
 `ArchSpec` that Lanes compiles against. The layout viewer and the move debugger
