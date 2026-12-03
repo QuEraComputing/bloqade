@@ -27,8 +27,8 @@ uv add bloqade
 
 Import the Gemini SDK with `from bloqade import gemini`. For the default
 dependencies and optional extras, see the [package overview](https://github.com/QuEraComputing/bloqade/blob/main/src/bloqade/README.md).
-The [Gemini migration notes](GEMINI_MIGRATION.md) describe which APIs moved
-from `bloqade-lanes` and which versions work together.
+Use the [Gemini kernel guide](.agents/docs/README.md) to choose between logical
+and physical kernels.
 
 ## Local TaskBuilder simulation
 

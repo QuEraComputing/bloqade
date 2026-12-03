@@ -100,9 +100,6 @@ compiler consumes, so compilation is unchanged.
 - **Docs**: three new pages under "Architecture examples": the two builder
   tutorials from lanes' `demo/`, and the interactive-visualization and HTML
   export guide from lanes' docs.
-- **Migration notes**: `GEMINI_MIGRATION.md` has the old and new import paths
-  for all three moves. `src/bloqade/gemini/AGENT.md` lists the new packages as
-  owned by Gemini.
 
 Importing `bloqade.gemini` loads none of the new packages, so matplotlib,
 plotly and the builder stay out of the default import.
