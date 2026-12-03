@@ -49,4 +49,10 @@ result = logical.GeminiLogicalDeviceEmulator().run_async(builder).result()
 
 The future resolves to a `GeminiLogicalResult` or `GeminiPhysicalResult`.
 Use `result.shot_results()` for device readout frames or `result.measurements`
-for bits in program order. Results are grouped by subtask, then by shot.
+for bits in program order.
+
+The simulator's `task.run()` returns samples for one kernel. In the example,
+`noisy.detectors[0]` contains the detector bits for the first shot. The simulator's
+`task.run_async().result()` returns the same format. The emulator's
+`run_async(builder).result()` returns a device result for the whole submission,
+so `result.detectors[0][0]` selects the first shot of the first subtask.
