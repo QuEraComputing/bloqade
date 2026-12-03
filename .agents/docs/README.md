@@ -8,16 +8,14 @@ qubit in your program represents.
 - [Physical kernels](gemini-physical.md) operate on individual atoms. Start here
   to specify their gates, placement, and readout.
 
-Both decorators compile a Python function into a Kirin method. Pass it to the
-matching simulator with `task = simulator.task(kernel)`. Sample shots with
-`task.run(shots=100)` or step through the compiled atom moves with
-`task.visualize()`, including state preparation for logical qubits.
+Both decorators compile a Python function into a Kirin method. See
+[Simulating a kernel](simulation.md) to inspect the compiled circuit, compare
+noisy and noiseless runs, or interpret the samples.
 
 To model a custom layout, use `bloqade.gemini.arch.ArchBuilder` to build the
 `ArchSpec` that Lanes compiles against. The layout viewer and the move debugger
 used by `task.visualize()` live in `bloqade.gemini.visualize`.
 
-Within each namespace, look in `simulation` for task construction and
-`device` for submission and result handling. Shared sampling backends live in
-`bloqade.simulation`. The `bloqade.lanes` compiler validates kernels and
-translates them into gate and movement instructions.
+Within each namespace, `device` handles submission and device results. The
+`bloqade.lanes` compiler validates kernels and translates them into gate and
+movement instructions.
