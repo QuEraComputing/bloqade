@@ -8,10 +8,9 @@
 
 
 Bloqade is QuEra's Python SDK for neutral atom quantum computing. This
-repository contains the [Gemini SDK](https://github.com/QuEraComputing/bloqade/tree/main/src/bloqade/gemini),
-which provides logical and physical kernels, device and simulator interfaces,
-and decoding workflows. Installing `bloqade` also installs the companion
-packages for circuit and analog programming, compilation, simulation, and decoding.
+repository contains the Gemini SDK for writing and running logical and physical
+quantum programs. Installing `bloqade` also installs the companion packages for
+circuit and analog programming, compilation, simulation, and decoding.
 
 > [!IMPORTANT]
 >
@@ -19,72 +18,13 @@ packages for circuit and analog programming, compilation, simulation, and decodi
 
 ## Installation
 
-### Install via `uv` (Recommended)
+Use `uv` to add Bloqade to a project (recommended).
 
 ```bash
 uv add bloqade
 ```
 
-Import the Gemini SDK with `from bloqade import gemini`. For the default
-dependencies and optional extras, see the [package overview](https://github.com/QuEraComputing/bloqade/blob/main/src/bloqade/README.md).
-Use the [Gemini kernel guide](.agents/docs/README.md) to choose between logical
-and physical kernels.
-
-## Local TaskBuilder simulation
-
-Install Bloqade with `pip install bloqade`. For the optional CliffT backend,
-use `pip install 'bloqade[sim]'` (Python 3.12 or later).
-Use `logical.GeminiLogicalDeviceEmulator` to execute a `TaskBuilder` locally:
-
-```python
-from bloqade import squin
-from bloqade.core.device.task_builder import TaskBuilder
-from bloqade.gemini import logical
-
-@logical.kernel
-def bell():
-    q = squin.qalloc(2)
-    squin.h(q[0])
-    squin.cx(q[0], q[1])
-    return logical.terminal_measure(q)
-
-builder = TaskBuilder()
-builder.add_subtask(bell, num_shots=100)
-
-device = logical.GeminiLogicalDeviceEmulator(backend="tsim", seed=1234, with_noise=False)
-future = device.run_async(builder, dry_run=False)
-result = future.result(timeout=80)
-print(result.return_values)
-```
-
-For a physical SQUIN kernel, submit the same builder API through
-`physical.GeminiPhysicalDeviceEmulator` to obtain a `GeminiPhysicalResult`.
-
-The logical emulator’s standard Python future returns a `GeminiLogicalResult`, including
-raw 160-site SLM shots, metadata, and sorting postselection. Each submission uses
-fresh in-memory storage unless `storage=` is supplied. Sorting is ideal, and
-circuit noise defaults to on; set `with_noise=False` for ideal simulation.
-PPVM is the default backend; `backend="tsim"` and `backend="clifft"` are also
-available.
-Programs must take no runtime arguments. No server or authentication is needed.
-Each device owns one single-worker executor: submissions queue and execute
-sequentially, reusing the worker while the device is alive. Separate device
-instances have independent queues; this does not make the compiler globally
-thread-safe.
-`device.run_async(builder, dry_run=True)` validates and prints the task without
-starting a simulation. A future timeout does not stop a running simulation.
-
-The simulator owns the same configurable finalization fields as the hardware
-device: `program_language`, `language_version`, `kernel_serializer`,
-`dialect_group`, and `validation_suite`. Local execution requires a serializer
-that produces compatible Kirin JSON. `run_async` also accepts `profile_id` as
-local task metadata. The remote-only `group` and `fetch_options` arguments are
-accepted and ignored; no group resolution, authentication, or polling occurs.
-File-backed `SQLiteStorage` uses a separate worker-owned connection. Results
-reference the caller's original storage, which must remain open and be read on
-its owning thread. Private in-memory/temporary SQLite databases are unsupported.
-Other supplied storage must support worker-thread access. Dry runs ignore
-storage without writing to it.
+To install with pip, run `pip install bloqade`.
 
 ## Documentation
 
