@@ -1,8 +1,18 @@
-# Gemini kernels
+# Working with Gemini
 
-Choose the namespace by what a qubit in your program represents.
+Import `logical` or `physical` from `bloqade.gemini`. Choose by what one
+qubit in your program represents.
 
-- [Logical kernels](gemini-logical.md) operate on encoded qubits.
-- [Physical kernels](gemini-physical.md) operate on individual physical qubits.
+- [Logical kernels](gemini-logical.md) operate on encoded qubits. Start here for
+  fault-tolerant circuits, decoding, and post-selection.
+- [Physical kernels](gemini-physical.md) operate on individual atoms. Start here
+  to specify their gates, placement, and readout.
 
-`bloqade.lanes` owns the compiler dialects, analyses, and rewrites behind both interfaces.
+Both decorators compile a Python function into a Kirin method. Pass it to the
+matching simulator with `task = simulator.task(kernel)`. Inspect atom movement
+with `task.visualize()` or sample shots with `task.run(shots=100)`.
+
+Within each namespace, look in `simulation` for task construction and
+`device` for submission and result handling. Shared sampling backends live in
+`bloqade.simulation`. The `bloqade.lanes` compiler validates kernels and
+translates them into gate and movement instructions.

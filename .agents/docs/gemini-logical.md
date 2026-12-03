@@ -1,9 +1,30 @@
 # Logical kernels
 
-Use `bloqade.gemini.logical.kernel` to express an algorithm in terms of encoded
-qubits. For example, `logical.h` applies a Hadamard to a whole Steane block.
-The compiler translates the logical gate into operations on the physical qubits.
+In a logical Bell pair, each operand is a Steane-encoded qubit. The compiler
+expands the logical gates into operations on the atoms in those blocks.
 
-For readout, see `logical.terminal_measure`. It groups the physical measurements
-by logical qubit. See `logical.default_post_processing` for how those measurements
-define detectors and logical observables.
+```python
+from bloqade.gemini import logical
+
+@logical.kernel
+def bell():
+    q = logical.qalloc(2)
+    logical.h(q[0])
+    logical.cx(q[0], q[1])
+    return logical.default_post_processing(q)
+```
+
+Use `logical.qalloc_at` to pin blocks to logical slots. Clifford gates can act
+throughout the circuit. Use `logical.t` only as the first gate on its qubit.
+For custom readout, `logical.terminal_measure` groups physical bits by block.
+`logical.default_post_processing` uses those bits to compute Steane detectors
+and logical observables.
+
+Use `logical.GeminiLogicalSimulator` to sample the circuit. For a device
+submission, use `logical.device.GeminiLogicalDevice` or run it locally with
+`logical.GeminiLogicalDeviceEmulator`.
+
+Reusable circuits live in `logical.kernels`. A decoder from `bloqade.decoders`
+can use `task.detector_error_model` and the sampled detector bits to predict
+observable flips. See `logical.experiments.PostSelectionExperiment` for decoding,
+post-selection, and tomography.
