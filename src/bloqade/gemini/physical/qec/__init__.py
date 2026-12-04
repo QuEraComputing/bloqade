@@ -1,6 +1,7 @@
 """Run custom single-logical-qubit codes on the Gemini physical interface."""
 
 from . import helpers as helpers
+from .shor import Shor9 as Shor9
 from .steane import Steane7 as Steane7
 from .lowering import LowerToPhysical as LowerToPhysical
 from .microarchitecture import (
@@ -11,6 +12,7 @@ from .microarchitecture import (
 __all__ = [
     "LowerToPhysical",
     "Microarchitecture",
+    "Shor9",
     "Steane7",
     "helpers",
     "terminal_measure",
