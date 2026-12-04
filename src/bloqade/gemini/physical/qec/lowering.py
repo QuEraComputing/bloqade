@@ -13,7 +13,7 @@ from bloqade.lanes.validation.recursion import check_call_graph
 
 from bloqade.gemini import new_at, physical
 
-from .microarchitecture import Microarchitecture
+from .microarchitecture import Microarchitecture, _location_rows
 
 _Locations = ilist.IList[LocationAddress, Any]
 
@@ -30,23 +30,6 @@ def _pin_block(sites: _Locations) -> Register:
         return new_at(site.zone_id, site.word_id, site.site_id)
 
     return ilist.map(pin, sites)
-
-
-def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
-    rows = tuple(
-        ilist.IList(tuple(row), elem=LocationAddressType) for row in code.locations
-    )
-    widths = {len(row) for row in rows}
-    if len(widths) != 1 or 0 in widths:
-        raise ValueError(
-            "Declare at least one block, with the same positive width in every row"
-        )
-    sites = [site for row in rows for site in row]
-    if any(not isinstance(site, LocationAddress) for site in sites):
-        raise TypeError("Each physical site must be a LocationAddress")
-    if len(sites) != len(set(sites)):
-        raise ValueError("Block locations must be distinct across the whole layout")
-    return rows
 
 
 @dataclass
@@ -85,14 +68,14 @@ class LowerToPhysical:
             raise ValueError("Return a terminal broadcast measurement of all qubits")
 
         mt.dialects = physical.kernel
-        layout = _location_rows(self.code)
+        layout = _location_rows(self.code.locations)
         allocated: set[ir.SSAValue] = set()
         for stmt in list(blocks[0].stmts):
             if isinstance(stmt, qubit.New):
                 index = len(allocated)
                 if index >= len(layout):
                     raise ValueError(f"Code layout has room for {len(layout)} blocks")
-                row = py.Constant(layout[index])
+                row = py.Constant(ilist.IList(layout[index], elem=LocationAddressType))
                 row.insert_before(stmt)
                 block = func.Invoke((row.result,), callee=_pin_block)
                 stmt.replace_by(block)
