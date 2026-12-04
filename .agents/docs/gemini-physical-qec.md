@@ -22,7 +22,7 @@ The default readout returns detector parities and one logical Z observable
 per block. A custom readout takes the physical registers in measurement order.
 Use `qec.terminal_measure` to collect their bits in one measurement.
 
-The [Bell coincidence example](../../demo/demo_custom_qec.py) compares the
+The [Bell coincidence example](../../docs/digital/examples/gemini_physical/steane_bell_pair.py) compares the
 [Gemini logical interface](gemini-logical.md), a hand-written physical
 circuit, and a custom-code circuit. It measures the joint logical Z parity
 and uses each circuit's detector error model to decode its noisy shots.
