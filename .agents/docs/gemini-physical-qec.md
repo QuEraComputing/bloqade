@@ -18,6 +18,12 @@ The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implemen
 transversal H and CZ and defines controlled X with
 `cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
 
+Use `qec.dumps(code)` to save a code's layout and kernels in a versioned JSON
+document. `qec.loads(document)` restores a microarchitecture for
+`LowerToPhysical`, including codes defined locally in an experiment.
+The [serialization module](../../src/bloqade/gemini/physical/qec/serialization.py)
+describes the format and dialect requirements.
+
 The default readout returns detector parities and one logical Z observable
 per block. A custom readout takes the physical registers in measurement order.
 Use `qec.terminal_measure` to collect their bits in one measurement.
