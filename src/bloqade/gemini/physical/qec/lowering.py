@@ -5,17 +5,36 @@ from bloqade.qubit import stmts as qubit
 from kirin.dialects import py, func, ilist
 from bloqade.squin.gate import stmts as gate
 from bloqade.rewrite.passes import AggressiveUnroll
+from bloqade.lanes.dialects.arch import LocationAddressType
+from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.validation.recursion import check_call_graph
 
 from bloqade.gemini import physical
 
-from .microarchitecture import Microarchitecture
+from .microarchitecture import Locations, Microarchitecture
 
 
 def _register(value: ir.SSAValue) -> tuple[ir.SSAValue, ...]:
     if not isinstance(value.owner, ilist.New):
         raise TypeError("Expected a statically known register of logical qubits")
     return value.owner.values
+
+
+def _location_rows(code: Microarchitecture) -> tuple[Locations, ...]:
+    rows = tuple(
+        ilist.IList(tuple(row), elem=LocationAddressType) for row in code.locations
+    )
+    widths = {len(row) for row in rows}
+    if len(widths) != 1 or 0 in widths:
+        raise ValueError(
+            "Declare at least one block, with the same positive width in every row"
+        )
+    sites = [site for row in rows for site in row]
+    if any(not isinstance(site, LocationAddress) for site in sites):
+        raise TypeError("Each physical site must be a LocationAddress")
+    if len(sites) != len(set(sites)):
+        raise ValueError("Block locations must be distinct across the whole layout")
+    return rows
 
 
 @dataclass
@@ -33,7 +52,9 @@ class LowerToPhysical:
         angles use the code's gate kernels.
         The default result is the code's (detectors, observables). Pass
         `readout=qec.terminal_measure` for raw bits grouped by logical qubit.
-        Both results follow the source measurement order.
+        A custom `readout(blocks)` takes an ordered IList of physical qubit
+        registers and returns the desired measured values or parities.
+        All readout modes follow the source measurement order.
         """
         if kernel.args:
             raise ValueError("Expected a logical kernel without arguments")
@@ -52,21 +73,18 @@ class LowerToPhysical:
             raise ValueError("Return a terminal broadcast measurement of all qubits")
 
         mt.dialects = physical.kernel
-        allocated: set[ir.SSAValue] = set()
+        layout = _location_rows(self.code)
+        locations: dict[ir.SSAValue, ir.SSAValue] = {}
         for stmt in list(blocks[0].stmts):
             if isinstance(stmt, qubit.New):
-                if (
-                    self.code.capacity is not None
-                    and len(allocated) >= self.code.capacity
-                ):
-                    raise ValueError(
-                        f"Code layout has room for {self.code.capacity} blocks"
-                    )
-                index = py.Constant(len(allocated))
-                index.insert_before(stmt)
-                block = func.Invoke((index.result,), callee=self.code.allocate)
+                index = len(locations)
+                if index >= len(layout):
+                    raise ValueError(f"Code layout has room for {len(layout)} blocks")
+                row = py.Constant(layout[index])
+                row.insert_before(stmt)
+                block = func.Invoke((row.result,), callee=self.code.allocate)
                 stmt.replace_by(block)
-                allocated.add(block.result)
+                locations[block.result] = row.result
             elif isinstance(
                 stmt, (gate.SingleQubitGate, gate.ControlledGate, gate.TwoQubitGate)
             ):
@@ -85,14 +103,15 @@ class LowerToPhysical:
                         "A broadcast gate must use distinct logical qubits"
                     )
                 for operands in zip(*registers, strict=True):
-                    func.Invoke(operands, callee=gadget).insert_before(stmt)
+                    rows = tuple(locations[operand] for operand in operands)
+                    func.Invoke((*operands, *rows), callee=gadget).insert_before(stmt)
                 stmt.delete()
             elif stmt is measurement:
                 ordered = _register(measurement.qubits)
                 if (
-                    not allocated
-                    or len(ordered) != len(allocated)
-                    or set(ordered) != allocated
+                    not locations
+                    or len(ordered) != len(locations)
+                    or set(ordered) != locations.keys()
                 ):
                     raise ValueError(
                         "Measure every allocated logical qubit exactly once"

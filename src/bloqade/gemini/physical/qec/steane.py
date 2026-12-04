@@ -1,35 +1,47 @@
 from typing import Literal
 
-from bloqade.types import Qubit
+from bloqade.types import Qubit, Register
 from kirin.dialects import ilist
+from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.arch.gemini.logical import steane7_initialize
 
-from bloqade.gemini import new_at, physical
+from bloqade.gemini import physical
 from bloqade.gemini.logical.stdlib import set_detector, set_observable
 
-from .microarchitecture import Microarchitecture
+from .microarchitecture import Locations, Microarchitecture
 
 
 class Steane7(Microarchitecture):
-    """One [[7,1,3]] Steane block per even word in Gemini's physical gate zone.
+    """One [[7,1,3]] Steane block per even word in Gemini's physical gate zone."""
 
-    Blocks 0 through 9 occupy sites 0 through 6 of words 0, 2, ..., 18.
-    Each block starts in the encoded zero state.
-    """
-
-    capacity = 10
-    x = physical.broadcast.x
-    z = physical.broadcast.z
-    h = physical.broadcast.h
-    cz = physical.broadcast.cz
+    locations = tuple(
+        tuple(LocationAddress(word_id=word, site_id=site) for site in range(7))
+        for word in range(0, 20, 2)
+    )
     detectors = set_detector
     observable = set_observable
 
-    @physical.kernel(verify=False, aggressive_unroll=True)
-    def allocate(block: int) -> ilist.IList[Qubit, Literal[7]]:
-        def alloc_site(site: int) -> Qubit:
-            return new_at(0, 2 * block, site)
+    @physical.kernel(verify=False)
+    def initialize(qubits: ilist.IList[Qubit, Literal[7]], locations: Locations):
+        steane7_initialize(0.0, 0.0, 0.0, qubits)
 
-        atoms = ilist.map(alloc_site, ilist.range(7))
-        steane7_initialize(0.0, 0.0, 0.0, atoms)
-        return atoms
+    @physical.kernel(verify=False)
+    def x(qubits: Register, locations: Locations):
+        physical.broadcast.x(qubits)
+
+    @physical.kernel(verify=False)
+    def z(qubits: Register, locations: Locations):
+        physical.broadcast.z(qubits)
+
+    @physical.kernel(verify=False)
+    def h(qubits: Register, locations: Locations):
+        physical.broadcast.h(qubits)
+
+    @physical.kernel(verify=False)
+    def cz(
+        control: Register,
+        target: Register,
+        control_locations: Locations,
+        target_locations: Locations,
+    ):
+        physical.broadcast.cz(control, target)

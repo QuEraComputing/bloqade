@@ -1,14 +1,18 @@
 """Physical kernels for a Gemini code with one logical qubit per block."""
 
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, ClassVar, final
 from functools import cached_property
+from collections.abc import Sequence
 
 from kirin import ir
 from bloqade.types import Register
 from kirin.dialects import ilist
+from bloqade.lanes.bytecode.encoding import LocationAddress
 
-from bloqade.gemini import physical
+from bloqade.gemini import new_at, physical
+
+Locations = ilist.IList[LocationAddress, Any]
 
 
 @physical.kernel(verify=False)
@@ -33,20 +37,29 @@ def terminal_measure(blocks: ilist.IList[Register, Any]):
 class Microarchitecture(ABC):
     """Define a single-logical-qubit code with physical Gemini kernels.
 
-    Assign kernels decorated with ``@physical.kernel(verify=False)`` to the
-    supported operations. ``allocate(index)`` pins the atoms of one block at
-    their initial sites, prepares encoded zero, and returns an ordered qubit
-    register. Name each gate kernel after its SQuIN gate (e.g. ``s_adj``).
-    Single-qubit gates take one such register. Controlled gates
-    take two, control first. Set ``capacity`` if the layout limits the number
-    of blocks that can be allocated.
+    Declare ``locations[block][i]`` as the initial Gemini ``LocationAddress``
+    of atom ``i`` in logical block ``block``. Each row has the same positive
+    width. All sites are distinct. Logical allocations consume rows in order.
 
-    For annotated readout, ``detectors(bits)`` returns a list of detector
-    parities and ``observable(bits)`` returns the logical Z observable. Both
-    receive the physical measurement bits of one block in register order.
+    Implement the following operations as physical kernels, typically with
+    ``@physical.kernel(verify=False)`` so they can be inlined into a complete
+    circuit. Each qubit register is an ``IList[Qubit, N]``. Its companion
+    location row is an ``IList[LocationAddress, N]`` in the same atom order.
+    Use ``bloqade.types.Register`` and ``qec.Locations`` as kernel type hints.
+    These addresses describe the initial placement throughout the circuit.
+
+    * ``initialize(qubits, locations) -> None`` prepares logical zero using
+      the atoms the base allocator has pinned at ``locations``.
+    * A single-block gate such as ``h(qubits, locations) -> None`` acts on
+      one register. Use the SQuIN gate name, including the ``_adj`` suffix.
+    * A two-block gate takes ``(first, second, first_locations, second_locations)``
+      and returns ``None``. For controlled gates the control register is first.
+    * ``detectors(bits)`` takes one block's Z measurements in atom order and
+      returns a list of detector parities. ``observable(bits)`` takes the same
+      ``IList[MeasurementResult, N]`` and returns one logical Z observable.
     """
 
-    capacity: int | None = None
+    locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
     x: ir.Method | None = None
     h: ir.Method | None = None
     z: ir.Method | None = None
@@ -57,8 +70,29 @@ class Microarchitecture(ABC):
 
     @property
     @abstractmethod
+    def initialize(self) -> ir.Method:
+        """Physical kernel that prepares logical zero in one allocated block."""
+
+    @final
+    @cached_property
     def allocate(self) -> ir.Method:
-        """Kernel from a logical block index to its prepared physical register."""
+        """Return the base kernel ``allocate(location_row) -> Register``.
+
+        The input is one ordered row of initial sites. The output contains
+        the corresponding physical qubits after ``initialize``.
+        """
+        initialize = self.initialize
+
+        @physical.kernel(verify=False)
+        def allocate(locations: Locations) -> Register:
+            def pin(site: LocationAddress):
+                return new_at(site.zone_id, site.word_id, site.site_id)
+
+            qubits = ilist.map(pin, locations)
+            initialize(qubits, locations)
+            return qubits
+
+        return allocate
 
     @cached_property
     def cx(self) -> ir.Method | None:
@@ -68,16 +102,24 @@ class Microarchitecture(ABC):
             return None
 
         @physical.kernel(verify=False)
-        def cx(control: Register, target: Register):
-            h(target)
-            cz(control, target)
-            h(target)
+        def cx(
+            control: Register,
+            target: Register,
+            control_locations: Locations,
+            target_locations: Locations,
+        ):
+            h(target, target_locations)
+            cz(control, target, control_locations, target_locations)
+            h(target, target_locations)
 
         return cx
 
     @cached_property
     def default_post_processing(self) -> ir.Method:
-        """Measure all blocks and return flat detector and observable lists."""
+        """Return a readout kernel taking an IList of registers in measurement order.
+
+        Its result is a pair of flat lists of detectors and logical observables.
+        """
         detectors, observable = self.detectors, self.observable
         if detectors is None or observable is None:
             raise NotImplementedError(
