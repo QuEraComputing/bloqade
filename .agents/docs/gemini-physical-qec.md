@@ -29,6 +29,9 @@ qubit in three triples, with transversal CX and a logical Z readout from
 the parity of the three row leaders.
 The [FourQubit subclass](../../src/bloqade/gemini/physical/qec/four_qubit.py)
 uses a fresh flag for each logical S and provides a logical Y readout.
+The [FiveQubit subclass](../../src/bloqade/gemini/physical/qec/five_qubit.py)
+uses fresh syndrome and flag atoms inside a pieceable CNOT. Its
+`decoded_readout` supplies the outgoing syndrome for `five_qubit.correct_cnot`.
 
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare
