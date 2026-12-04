@@ -12,6 +12,13 @@ logical zero. Gates act on one or two such registers. For example, `q[0]`
 is the first atom in the block's row even when different rows use different
 sites. The physical compiler routes the atoms for later gates.
 
+For flags and other gate ancillas, declare a shared list of
+`ancilla_locations` and the number of atoms each gate consumes in
+`ancillas_per_gate`. The lowerer pins fresh atoms for each scalar invocation
+and passes the gate a final register of those atoms. Their terminal readout
+follows the first operand's data, in gate order. This keeps the record of
+each use, including repeated and broadcast gates.
+
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
