@@ -42,6 +42,12 @@ Pass `use_ancillas=False` to their constructors to run the same data gates
 without the intermediate checks, gate detectors or associated fault protection.
 Data readout is unchanged.
 
+Use `qec.dumps(code)` to save a code's layout, kernels and readouts in a
+versioned JSON document. `qec.loads(document)` restores a microarchitecture
+for `LowerToPhysical`, including codes defined locally in an experiment.
+The [serialization module](../../src/bloqade/gemini/physical/qec/serialization.py)
+describes the format and dialect requirements.
+
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare
 its noiseless logical readout with direct simulation. The check always tests
