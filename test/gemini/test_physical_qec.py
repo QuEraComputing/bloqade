@@ -86,6 +86,41 @@ def test_custom_block_layout_and_raw_readout():
         assert [list(block) for block in shot] == [[False, True], [True, True]]
 
 
+class RecordingCX(MarkerCode):
+    """Copy the control into a fresh atom each time CX runs."""
+
+    ancilla_locations = tuple(LocationAddress(4, i) for i in range(3))
+    ancillas_per_gate = {"cx": 1}
+
+    @physical.kernel(verify=False)
+    def cx(control: Register, target: Register, record: Register):
+        physical.cx(control[0], record[0])
+        physical.cx(control[0], target[0])
+
+
+def test_ancillas_follow_their_first_operand_to_readout():
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(2)
+        squin.cx(q[0], q[1])
+        squin.x(q[0])
+        squin.cx(q[0], q[1])
+        return squin.broadcast.measure(q[::-1])
+
+    code = RecordingCX()
+    kernel = qec.LowerToPhysical(code).emit(circuit, readout=qec.terminal_measure)
+    task = physical.GeminiPhysicalSimulator().task(kernel)
+    for second, first in task.run(shots=4, with_noise=False).return_values:
+        assert list(first) == [True, True, False, True]
+        assert list(second) == [True, True]
+
+    class ShortLayout(RecordingCX):
+        ancilla_locations = RecordingCX.ancilla_locations[:1]
+
+    with pytest.raises(ValueError, match="Insufficient fresh ancilla locations for cx"):
+        qec.LowerToPhysical(ShortLayout()).emit(circuit, readout=qec.terminal_measure)
+
+
 def test_cx_requires_opt_in_even_with_cz_and_h():
     @squin.kernel
     def circuit():

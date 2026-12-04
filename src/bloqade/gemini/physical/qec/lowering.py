@@ -32,6 +32,14 @@ def _pin_block(sites: _Locations) -> Register:
     return ilist.map(pin, sites)
 
 
+def _allocate(sites: _Locations, before: ir.Statement) -> ir.SSAValue:
+    row = py.Constant(sites)
+    row.insert_before(before)
+    atoms = func.Invoke((row.result,), callee=_pin_block)
+    atoms.insert_before(before)
+    return atoms.result
+
+
 def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
     rows = tuple(
         ilist.IList(tuple(row), elem=LocationAddressType) for row in code.locations
@@ -42,10 +50,13 @@ def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
             "Declare at least one block, with the same positive width in every row"
         )
     sites = [site for row in rows for site in row]
+    sites.extend(code.ancilla_locations)
     if any(not isinstance(site, LocationAddress) for site in sites):
         raise TypeError("Each physical site must be a LocationAddress")
     if len(sites) != len(set(sites)):
         raise ValueError("Block locations must be distinct across the whole layout")
+    if any(type(n) is not int or n <= 0 for n in code.ancillas_per_gate.values()):
+        raise ValueError("A gate's ancilla count must be a positive integer")
     return rows
 
 
@@ -86,20 +97,19 @@ class LowerToPhysical:
 
         mt.dialects = physical.kernel
         layout = _location_rows(self.code)
-        allocated: set[ir.SSAValue] = set()
+        # Gate operands stay data-only. Readout accumulates each block's records.
+        readout_blocks: dict[ir.SSAValue, ir.SSAValue] = {}
+        next_ancilla = 0
         for stmt in list(blocks[0].stmts):
             if isinstance(stmt, qubit.New):
-                index = len(allocated)
+                index = len(readout_blocks)
                 if index >= len(layout):
                     raise ValueError(f"Code layout has room for {len(layout)} blocks")
-                row = py.Constant(layout[index])
-                row.insert_before(stmt)
-                block = func.Invoke((row.result,), callee=_pin_block)
-                stmt.replace_by(block)
-                func.Invoke((block.result,), callee=self.code.initialize).insert_after(
-                    block
-                )
-                allocated.add(block.result)
+                data = _allocate(layout[index], stmt)
+                func.Invoke((data,), callee=self.code.initialize).insert_before(stmt)
+                stmt.result.replace_by(data)
+                stmt.delete()
+                readout_blocks[data] = data
             elif isinstance(
                 stmt, (gate.SingleQubitGate, gate.ControlledGate, gate.TwoQubitGate)
             ):
@@ -118,14 +128,32 @@ class LowerToPhysical:
                         "A broadcast gate must use distinct logical qubits"
                     )
                 for operands in zip(*registers, strict=True):
+                    count = self.code.ancillas_per_gate.get(name, 0)
+                    if count:
+                        sites = self.code.ancilla_locations[
+                            next_ancilla : next_ancilla + count
+                        ]
+                        if len(sites) != count:
+                            raise ValueError(
+                                f"Insufficient fresh ancilla locations for {name}"
+                            )
+                        ancillas = _allocate(
+                            ilist.IList(tuple(sites), elem=LocationAddressType), stmt
+                        )
+                        next_ancilla += count
+                        first = operands[0]
+                        row = py.Add(readout_blocks[first], ancillas)
+                        row.insert_before(stmt)
+                        readout_blocks[first] = row.result
+                        operands = (*operands, ancillas)
                     func.Invoke(operands, callee=gadget).insert_before(stmt)
                 stmt.delete()
             elif stmt is measurement:
                 ordered = _register(measurement.qubits)
                 if (
-                    not allocated
-                    or len(ordered) != len(allocated)
-                    or set(ordered) != allocated
+                    not readout_blocks
+                    or len(ordered) != len(readout_blocks)
+                    or set(ordered) != readout_blocks.keys()
                 ):
                     raise ValueError(
                         "Measure every allocated logical qubit exactly once"
@@ -135,7 +163,9 @@ class LowerToPhysical:
                     if readout is not None
                     else self.code.default_post_processing
                 )
-                stmt.replace_by(func.Invoke((measurement.qubits,), callee=gadget))
+                rows = ilist.New([readout_blocks[q] for q in ordered])
+                rows.insert_before(stmt)
+                stmt.replace_by(func.Invoke((rows.result,), callee=gadget))
             elif not isinstance(stmt, (ilist.New, py.Constant, func.Return)):
                 raise ValueError(f"Unsupported logical operation {stmt.name}")
 

@@ -4,12 +4,14 @@ from . import helpers as helpers
 from .shor import Shor9 as Shor9
 from .steane import Steane7 as Steane7
 from .lowering import LowerToPhysical as LowerToPhysical
+from .four_qubit import FourQubit as FourQubit
 from .microarchitecture import (
     Microarchitecture as Microarchitecture,
     terminal_measure as terminal_measure,
 )
 
 __all__ = [
+    "FourQubit",
     "LowerToPhysical",
     "Microarchitecture",
     "Shor9",

@@ -12,6 +12,13 @@ logical zero. Gates act on one or two such registers. For example, `q[0]`
 is the first atom in the block's row even when different rows use different
 sites. The physical compiler routes the atoms for later gates.
 
+For flags and other gate ancillas, declare a shared list of
+`ancilla_locations` and the number of atoms each gate consumes in
+`ancillas_per_gate`. The lowerer pins fresh atoms for each scalar invocation
+and passes the gate a final register of those atoms. Their terminal readout
+follows the first operand's data, in gate order. This keeps the record of
+each use, including repeated and broadcast gates.
+
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
@@ -20,6 +27,8 @@ transversal H and CZ and defines controlled X with
 The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each
 qubit in three triples, with transversal CX and a logical Z readout from
 the parity of the three row leaders.
+The [FourQubit subclass](../../src/bloqade/gemini/physical/qec/four_qubit.py)
+uses a fresh flag for each logical S and provides a logical Y readout.
 
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare

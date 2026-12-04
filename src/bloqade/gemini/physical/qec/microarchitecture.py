@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import Any, ClassVar
 from functools import cached_property
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from kirin import ir
 from bloqade.types import Register
@@ -17,19 +17,20 @@ from bloqade.gemini import physical
 def terminal_measure(blocks: ilist.IList[Register, Any]):
     """Measure all blocks together and return one list of bits per block.
 
-    Supply every allocated block once, in the desired readout order. Each
-    block has the same positive width.
+    Supply every allocated block once, in the desired readout order. A block
+    can include a different number of ancilla records after its data.
     """
     qubits = blocks[0]
     for i in range(1, len(blocks)):
         qubits = qubits + blocks[i]
     bits = physical.broadcast.measure(qubits)
-    width = len(blocks[0])
-
-    def block_bits(i: int):
-        return bits[i * width : (i + 1) * width]
-
-    return ilist.map(block_bits, ilist.range(len(blocks)))
+    end = len(blocks[0])
+    rows = ilist.IList([bits[:end]])
+    for i in range(1, len(blocks)):
+        start = end
+        end = start + len(blocks[i])
+        rows = rows + [bits[start:end]]
+    return rows
 
 
 class Microarchitecture(ABC):
@@ -50,12 +51,19 @@ class Microarchitecture(ABC):
       Use the SQuIN gate name, including the ``_adj`` suffix.
     * A two-block gate takes ``(first, second)`` and returns ``None``.
       For controlled gates the control register is first.
+    * A gate named in ``ancillas_per_gate`` takes an additional final register
+      of that many fresh zero-state atoms. Each scalar invocation consumes
+      successive sites in ``ancilla_locations``. Set the ancilla readout bases
+      in the gate. At readout their bits follow the first operand's data, in
+      invocation order. Other operands keep their own records.
     * ``detectors(bits)`` takes one block's Z measurements in atom order and
       returns a list of detector parities. ``observable(bits)`` takes the same
       ``IList[MeasurementResult, N]`` and returns one logical Z observable.
     """
 
     locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
+    ancilla_locations: ClassVar[Sequence[LocationAddress]] = ()
+    ancillas_per_gate: ClassVar[Mapping[str, int]] = {}
     x: ir.Method | None = None
     h: ir.Method | None = None
     z: ir.Method | None = None
