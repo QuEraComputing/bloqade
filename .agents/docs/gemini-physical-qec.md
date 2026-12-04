@@ -24,6 +24,9 @@ specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
 transversal H and CZ and defines controlled X with
 `cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
+The [FlaggedSteane7 subclass](../../src/bloqade/gemini/physical/qec/flagged_steane.py)
+keeps those gates and adds a nontransversal S with two verified cat states
+and two rounds of Z-syndrome extraction.
 The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each
 qubit in three triples, with transversal CX and a logical Z readout from
 the parity of the three row leaders.

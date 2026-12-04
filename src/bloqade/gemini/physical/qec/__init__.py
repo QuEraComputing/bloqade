@@ -6,6 +6,7 @@ from .steane import Steane7 as Steane7
 from .lowering import LowerToPhysical as LowerToPhysical
 from .five_qubit import FiveQubit as FiveQubit
 from .four_qubit import FourQubit as FourQubit
+from .flagged_steane import FlaggedSteane7 as FlaggedSteane7
 from .microarchitecture import (
     Microarchitecture as Microarchitecture,
     terminal_measure as terminal_measure,
@@ -13,6 +14,7 @@ from .microarchitecture import (
 
 __all__ = [
     "FiveQubit",
+    "FlaggedSteane7",
     "FourQubit",
     "LowerToPhysical",
     "Microarchitecture",
