@@ -15,7 +15,8 @@ sites. The physical compiler routes the atoms for later gates.
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
-transversal gates and inherits the base implementation of controlled X.
+transversal H and CZ and defines controlled X with
+`cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
 
 The default readout returns detector parities and one logical Z observable
 per block. A custom readout takes the physical registers in measurement order.

@@ -8,6 +8,7 @@ from bloqade.lanes.arch.gemini.logical import steane7_initialize
 from bloqade.gemini import physical
 from bloqade.gemini.logical.stdlib import set_detector, set_observable
 
+from .helpers import cx_from_cz_h
 from .microarchitecture import Microarchitecture
 
 
@@ -22,6 +23,7 @@ class Steane7(Microarchitecture):
     z = physical.broadcast.z
     h = physical.broadcast.h
     cz = physical.broadcast.cz
+    cx = cx_from_cz_h(cz, h)
     detectors = set_detector
     observable = set_observable
 

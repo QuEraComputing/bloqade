@@ -69,7 +69,10 @@ def test_custom_block_layout_and_raw_readout():
         squin.broadcast.x(second)
         return squin.broadcast.measure(second + first)
 
-    code = MarkerCode()
+    class MarkerCodeWithCX(MarkerCode):
+        cx = qec.helpers.cx_from_cz_h(MarkerCode.cz, MarkerCode.h)
+
+    code = MarkerCodeWithCX()
     compiled = qec.LowerToPhysical(code).emit(circuit, readout=qec.terminal_measure)
     task = physical.GeminiPhysicalSimulator().task(compiled)
     fill = next(
@@ -83,14 +86,14 @@ def test_custom_block_layout_and_raw_readout():
         assert [list(block) for block in shot] == [[False, True], [True, True]]
 
 
-def test_missing_code_gate():
+def test_cx_requires_opt_in_even_with_cz_and_h():
     @squin.kernel
     def circuit():
-        q = squin.qalloc(1)
-        squin.z(q[0])
+        q = squin.qalloc(2)
+        squin.cx(q[0], q[1])
         return squin.broadcast.measure(q)
 
-    with pytest.raises(ValueError, match="MarkerCode does not implement z"):
+    with pytest.raises(ValueError, match="MarkerCode does not implement cx"):
         qec.LowerToPhysical(MarkerCode()).emit(circuit)
 
 

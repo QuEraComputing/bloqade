@@ -59,6 +59,7 @@ class Microarchitecture(ABC):
     x: ir.Method | None = None
     h: ir.Method | None = None
     z: ir.Method | None = None
+    cx: ir.Method | None = None
     cz: ir.Method | None = None
     detectors: ir.Method | None = None
     observable: ir.Method | None = None
@@ -68,21 +69,6 @@ class Microarchitecture(ABC):
     @abstractmethod
     def initialize(self) -> ir.Method:
         """Physical kernel that prepares logical zero in one allocated block."""
-
-    @cached_property
-    def cx(self) -> ir.Method | None:
-        """Build a controlled X from the code's H and CZ, when available."""
-        h, cz = self.h, self.cz
-        if h is None or cz is None:
-            return None
-
-        @physical.kernel(verify=False)
-        def cx(control: Register, target: Register):
-            h(target)
-            cz(control, target)
-            h(target)
-
-        return cx
 
     @cached_property
     def default_post_processing(self) -> ir.Method:
