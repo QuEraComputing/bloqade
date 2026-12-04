@@ -6,11 +6,11 @@ with a broadcast measurement of all logical qubits. Pass the circuit to
 `LowerToPhysical(code).emit` and run the result on the physical simulator.
 
 A `Microarchitecture` subclass declares a table of initial atom locations
-on Gemini. Each logical allocation takes the next row. The base allocator
-pins the atoms at those sites and calls the code's `initialize` kernel to
-prepare logical zero. Gate kernels receive the physical registers and their
-corresponding rows, in logical operand order. The location of each atom in
-the table stays fixed when the physical compiler routes a gate.
+on Gemini. The rewrite pins each new block to the next row and passes that
+ordered register of atoms to the code's `initialize` kernel to prepare
+logical zero. Gates act on one or two such registers. For example, `q[0]`
+is the first atom in the block's row even when different rows use different
+sites. The physical compiler routes the atoms for later gates.
 
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.

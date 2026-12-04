@@ -1,7 +1,9 @@
+from typing import Any
 from dataclasses import dataclass
 
 from kirin import ir, types
 from bloqade.qubit import stmts as qubit
+from bloqade.types import Register
 from kirin.dialects import py, func, ilist
 from bloqade.squin.gate import stmts as gate
 from bloqade.rewrite.passes import AggressiveUnroll
@@ -9,9 +11,11 @@ from bloqade.lanes.dialects.arch import LocationAddressType
 from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.validation.recursion import check_call_graph
 
-from bloqade.gemini import physical
+from bloqade.gemini import new_at, physical
 
-from .microarchitecture import Locations, Microarchitecture
+from .microarchitecture import Microarchitecture
+
+_Locations = ilist.IList[LocationAddress, Any]
 
 
 def _register(value: ir.SSAValue) -> tuple[ir.SSAValue, ...]:
@@ -20,7 +24,15 @@ def _register(value: ir.SSAValue) -> tuple[ir.SSAValue, ...]:
     return value.owner.values
 
 
-def _location_rows(code: Microarchitecture) -> tuple[Locations, ...]:
+@physical.kernel(verify=False)
+def _pin_block(sites: _Locations) -> Register:
+    def pin(site: LocationAddress):
+        return new_at(site.zone_id, site.word_id, site.site_id)
+
+    return ilist.map(pin, sites)
+
+
+def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
     rows = tuple(
         ilist.IList(tuple(row), elem=LocationAddressType) for row in code.locations
     )
@@ -74,17 +86,20 @@ class LowerToPhysical:
 
         mt.dialects = physical.kernel
         layout = _location_rows(self.code)
-        locations: dict[ir.SSAValue, ir.SSAValue] = {}
+        allocated: set[ir.SSAValue] = set()
         for stmt in list(blocks[0].stmts):
             if isinstance(stmt, qubit.New):
-                index = len(locations)
+                index = len(allocated)
                 if index >= len(layout):
                     raise ValueError(f"Code layout has room for {len(layout)} blocks")
                 row = py.Constant(layout[index])
                 row.insert_before(stmt)
-                block = func.Invoke((row.result,), callee=self.code.allocate)
+                block = func.Invoke((row.result,), callee=_pin_block)
                 stmt.replace_by(block)
-                locations[block.result] = row.result
+                func.Invoke((block.result,), callee=self.code.initialize).insert_after(
+                    block
+                )
+                allocated.add(block.result)
             elif isinstance(
                 stmt, (gate.SingleQubitGate, gate.ControlledGate, gate.TwoQubitGate)
             ):
@@ -103,15 +118,14 @@ class LowerToPhysical:
                         "A broadcast gate must use distinct logical qubits"
                     )
                 for operands in zip(*registers, strict=True):
-                    rows = tuple(locations[operand] for operand in operands)
-                    func.Invoke((*operands, *rows), callee=gadget).insert_before(stmt)
+                    func.Invoke(operands, callee=gadget).insert_before(stmt)
                 stmt.delete()
             elif stmt is measurement:
                 ordered = _register(measurement.qubits)
                 if (
-                    not locations
-                    or len(ordered) != len(locations)
-                    or set(ordered) != locations.keys()
+                    not allocated
+                    or len(ordered) != len(allocated)
+                    or set(ordered) != allocated
                 ):
                     raise ValueError(
                         "Measure every allocated logical qubit exactly once"

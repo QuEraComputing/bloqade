@@ -33,12 +33,8 @@ def test_steane_gates_and_readout_order():
     assert result.observables == [[True, False]] * 4
 
 
-class SiteZeroCode(qec.Microarchitecture):
-    """Site 0 stores the logical bit. Site 1 holds a marker initialized to one.
-
-    Each row lists sites 0 and 1, so the position of site 0 in the register
-    equals the site ID of the first entry.
-    """
+class MarkerCode(qec.Microarchitecture):
+    """Block index 0 carries the logical bit. Index 1 holds a fixed one."""
 
     locations = (
         (LocationAddress(0, 0), LocationAddress(0, 1)),
@@ -46,25 +42,20 @@ class SiteZeroCode(qec.Microarchitecture):
     )
 
     @physical.kernel(verify=False)
-    def initialize(q: Register, sites: qec.Locations):
-        physical.x(q[1 - sites[0].site_id])
+    def initialize(q: Register):
+        physical.x(q[1])
 
     @physical.kernel(verify=False)
-    def x(q: Register, sites: qec.Locations):
-        physical.x(q[sites[0].site_id])
+    def x(q: Register):
+        physical.x(q[0])
 
     @physical.kernel(verify=False)
-    def h(q: Register, sites: qec.Locations):
-        physical.h(q[sites[0].site_id])
+    def h(q: Register):
+        physical.h(q[0])
 
     @physical.kernel(verify=False)
-    def cz(
-        control: Register,
-        target: Register,
-        control_sites: qec.Locations,
-        target_sites: qec.Locations,
-    ):
-        physical.cz(control[control_sites[0].site_id], target[target_sites[0].site_id])
+    def cz(control: Register, target: Register):
+        physical.cz(control[0], target[0])
 
 
 def test_custom_block_layout_and_raw_readout():
@@ -78,7 +69,7 @@ def test_custom_block_layout_and_raw_readout():
         squin.broadcast.x(second)
         return squin.broadcast.measure(second + first)
 
-    code = SiteZeroCode()
+    code = MarkerCode()
     compiled = qec.LowerToPhysical(code).emit(circuit, readout=qec.terminal_measure)
     task = physical.GeminiPhysicalSimulator().task(compiled)
     fill = next(
@@ -87,9 +78,9 @@ def test_custom_block_layout_and_raw_readout():
         if isinstance(s, move.Fill)
     )
     assert tuple(fill.location_addresses) == code.locations[0] + code.locations[1]
-    # The second block reads marker, zero. The first reads one, marker.
+    # The second logical bit is zero, the first is one, and both markers are one.
     for shot in task.run(shots=4, with_noise=False).return_values:
-        assert [list(block) for block in shot] == [[True, False], [True, True]]
+        assert [list(block) for block in shot] == [[False, True], [True, True]]
 
 
 def test_missing_code_gate():
@@ -99,8 +90,8 @@ def test_missing_code_gate():
         squin.z(q[0])
         return squin.broadcast.measure(q)
 
-    with pytest.raises(ValueError, match="SiteZeroCode does not implement z"):
-        qec.LowerToPhysical(SiteZeroCode()).emit(circuit)
+    with pytest.raises(ValueError, match="MarkerCode does not implement z"):
+        qec.LowerToPhysical(MarkerCode()).emit(circuit)
 
 
 def test_incomplete_readout():
@@ -128,8 +119,8 @@ def test_layout_capacity():
     [
         (),
         ((),),
-        (SiteZeroCode.locations[0], SiteZeroCode.locations[1][:1]),
-        (SiteZeroCode.locations[0], SiteZeroCode.locations[0]),
+        (MarkerCode.locations[0], MarkerCode.locations[1][:1]),
+        (MarkerCode.locations[0], MarkerCode.locations[0]),
     ],
     ids=["empty-layout", "empty-block", "unequal-block-width", "shared-sites"],
 )
@@ -138,7 +129,7 @@ def test_invalid_block_layout(layout):
     def circuit():
         return squin.broadcast.measure(squin.qalloc(1))
 
-    class InvalidLayout(SiteZeroCode):
+    class InvalidLayout(MarkerCode):
         locations = layout
 
     with pytest.raises(ValueError):

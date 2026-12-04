@@ -1,7 +1,7 @@
 """Physical kernels for a Gemini code with one logical qubit per block."""
 
 from abc import ABC, abstractmethod
-from typing import Any, ClassVar, final
+from typing import Any, ClassVar
 from functools import cached_property
 from collections.abc import Sequence
 
@@ -10,9 +10,7 @@ from bloqade.types import Register
 from kirin.dialects import ilist
 from bloqade.lanes.bytecode.encoding import LocationAddress
 
-from bloqade.gemini import new_at, physical
-
-Locations = ilist.IList[LocationAddress, Any]
+from bloqade.gemini import physical
 
 
 @physical.kernel(verify=False)
@@ -43,17 +41,15 @@ class Microarchitecture(ABC):
 
     Implement the following operations as physical kernels, typically with
     ``@physical.kernel(verify=False)`` so they can be inlined into a complete
-    circuit. Each qubit register is an ``IList[Qubit, N]``. Its companion
-    location row is an ``IList[LocationAddress, N]`` in the same atom order.
-    Use ``bloqade.types.Register`` and ``qec.Locations`` as kernel type hints.
-    These addresses describe the initial placement throughout the circuit.
+    circuit. Each register (``bloqade.types.Register``) contains one block's
+    physical qubits in code order. Register element ``i`` is the atom initially
+    pinned at ``locations[block][i]``.
 
-    * ``initialize(qubits, locations) -> None`` prepares logical zero using
-      the atoms the base allocator has pinned at ``locations``.
-    * A single-block gate such as ``h(qubits, locations) -> None`` acts on
-      one register. Use the SQuIN gate name, including the ``_adj`` suffix.
-    * A two-block gate takes ``(first, second, first_locations, second_locations)``
-      and returns ``None``. For controlled gates the control register is first.
+    * ``initialize(qubits) -> None`` prepares logical zero in one register.
+    * A single-block gate such as ``h(qubits) -> None`` acts on one register.
+      Use the SQuIN gate name, including the ``_adj`` suffix.
+    * A two-block gate takes ``(first, second)`` and returns ``None``.
+      For controlled gates the control register is first.
     * ``detectors(bits)`` takes one block's Z measurements in atom order and
       returns a list of detector parities. ``observable(bits)`` takes the same
       ``IList[MeasurementResult, N]`` and returns one logical Z observable.
@@ -73,27 +69,6 @@ class Microarchitecture(ABC):
     def initialize(self) -> ir.Method:
         """Physical kernel that prepares logical zero in one allocated block."""
 
-    @final
-    @cached_property
-    def allocate(self) -> ir.Method:
-        """Return the base kernel ``allocate(location_row) -> Register``.
-
-        The input is one ordered row of initial sites. The output contains
-        the corresponding physical qubits after ``initialize``.
-        """
-        initialize = self.initialize
-
-        @physical.kernel(verify=False)
-        def allocate(locations: Locations) -> Register:
-            def pin(site: LocationAddress):
-                return new_at(site.zone_id, site.word_id, site.site_id)
-
-            qubits = ilist.map(pin, locations)
-            initialize(qubits, locations)
-            return qubits
-
-        return allocate
-
     @cached_property
     def cx(self) -> ir.Method | None:
         """Build a controlled X from the code's H and CZ, when available."""
@@ -102,15 +77,10 @@ class Microarchitecture(ABC):
             return None
 
         @physical.kernel(verify=False)
-        def cx(
-            control: Register,
-            target: Register,
-            control_locations: Locations,
-            target_locations: Locations,
-        ):
-            h(target, target_locations)
-            cz(control, target, control_locations, target_locations)
-            h(target, target_locations)
+        def cx(control: Register, target: Register):
+            h(target)
+            cz(control, target)
+            h(target)
 
         return cx
 

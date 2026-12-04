@@ -1,6 +1,6 @@
 from typing import Literal
 
-from bloqade.types import Qubit, Register
+from bloqade.types import Qubit
 from kirin.dialects import ilist
 from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.arch.gemini.logical import steane7_initialize
@@ -8,7 +8,7 @@ from bloqade.lanes.arch.gemini.logical import steane7_initialize
 from bloqade.gemini import physical
 from bloqade.gemini.logical.stdlib import set_detector, set_observable
 
-from .microarchitecture import Locations, Microarchitecture
+from .microarchitecture import Microarchitecture
 
 
 class Steane7(Microarchitecture):
@@ -18,30 +18,13 @@ class Steane7(Microarchitecture):
         tuple(LocationAddress(word_id=word, site_id=site) for site in range(7))
         for word in range(0, 20, 2)
     )
+    x = physical.broadcast.x
+    z = physical.broadcast.z
+    h = physical.broadcast.h
+    cz = physical.broadcast.cz
     detectors = set_detector
     observable = set_observable
 
     @physical.kernel(verify=False)
-    def initialize(qubits: ilist.IList[Qubit, Literal[7]], locations: Locations):
+    def initialize(qubits: ilist.IList[Qubit, Literal[7]]):
         steane7_initialize(0.0, 0.0, 0.0, qubits)
-
-    @physical.kernel(verify=False)
-    def x(qubits: Register, locations: Locations):
-        physical.broadcast.x(qubits)
-
-    @physical.kernel(verify=False)
-    def z(qubits: Register, locations: Locations):
-        physical.broadcast.z(qubits)
-
-    @physical.kernel(verify=False)
-    def h(qubits: Register, locations: Locations):
-        physical.broadcast.h(qubits)
-
-    @physical.kernel(verify=False)
-    def cz(
-        control: Register,
-        target: Register,
-        control_locations: Locations,
-        target_locations: Locations,
-    ):
-        physical.broadcast.cz(control, target)
