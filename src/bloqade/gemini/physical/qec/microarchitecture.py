@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from typing import Any, ClassVar
-from functools import cached_property
+from dataclasses import dataclass
 from collections.abc import Sequence
 
 from kirin import ir
@@ -17,19 +17,34 @@ from bloqade.gemini import physical
 def terminal_measure(blocks: ilist.IList[Register, Any]):
     """Measure all blocks together and return one list of bits per block.
 
-    Supply every allocated block once, in the desired readout order. Each
-    block has the same positive width.
+    Supply every allocated block once, in the desired readout order. A block
+    can include a different number of ancillas after its data.
     """
     qubits = blocks[0]
     for i in range(1, len(blocks)):
         qubits = qubits + blocks[i]
     bits = physical.broadcast.measure(qubits)
-    width = len(blocks[0])
+    end = len(blocks[0])
+    rows = ilist.IList([bits[:end]])
+    for i in range(1, len(blocks)):
+        start = end
+        end = start + len(blocks[i])
+        rows = rows + [bits[start:end]]
+    return rows
 
-    def block_bits(i: int):
-        return bits[i * width : (i + 1) * width]
 
-    return ilist.map(block_bits, ilist.range(len(blocks)))
+@dataclass(frozen=True, kw_only=True)
+class Readout:
+    """Choose data measurements while retaining each gate's ancilla detectors.
+
+    Before terminal measurement, ``prepare(data)`` can rotate each data block
+    into its measurement basis. After measurement, ``observable(bits)`` and
+    optional ``detectors(bits)`` receive only that block's data bits.
+    """
+
+    observable: ir.Method
+    detectors: ir.Method | None = None
+    prepare: ir.Method | None = None
 
 
 class Microarchitecture(ABC):
@@ -46,13 +61,19 @@ class Microarchitecture(ABC):
     pinned at ``locations[block][i]``.
 
     * ``initialize(qubits) -> None`` prepares logical zero in one register.
-    * A single-block gate such as ``h(qubits) -> None`` acts on one register.
-      Use the SQuIN gate name, including the ``_adj`` suffix.
-    * A two-block gate takes ``(first, second)`` and returns ``None``.
-      For controlled gates the control register is first.
-    * ``detectors(bits)`` takes one block's Z measurements in atom order and
-      returns a list of detector parities. ``observable(bits)`` takes the same
-      ``IList[MeasurementResult, N]`` and returns one logical Z observable.
+    * A gate takes one or two data registers, with the control first for
+      controlled gates. Use the SQuIN gate name, including the ``_adj`` suffix.
+    * A gate returns ``None`` or a register of fresh ancillas allocated with
+      ``physical.qalloc``. The compiler places the ancillas. Rotate them into the
+      desired measurement basis before returning them. A composite gate must
+      also return any ancillas allocated by its subgates.
+    * For a gate returning ancillas, define ``<gate>_detectors(bits)``, e.g.
+      ``s_detectors`` or ``s_adj_detectors``. It receives only the measurements
+      of one invocation's returned register and returns a list of detectors.
+      The lowerer associates each invocation with its first operand.
+    * ``observable(bits)`` returns one logical Z observable. Optional
+      ``detectors(bits)`` returns a list of data checks. Both receive only
+      one block's data measurements in code order.
     """
 
     locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
@@ -70,27 +91,11 @@ class Microarchitecture(ABC):
     def initialize(self) -> ir.Method:
         """Physical kernel that prepares logical zero in one allocated block."""
 
-    @cached_property
-    def default_post_processing(self) -> ir.Method:
-        """Return a readout kernel taking an IList of registers in measurement order.
-
-        Its result is a pair of flat lists of detectors and logical observables.
-        """
-        detectors, observable = self.detectors, self.observable
-        if detectors is None or observable is None:
+    @property
+    def default_post_processing(self) -> Readout:
+        """Read logical Z and include data and gate detectors."""
+        if self.observable is None:
             raise NotImplementedError(
-                f"{type(self).__name__} must define detectors and observable "
-                "for default post-processing"
+                f"{type(self).__name__} must define observable for default readout"
             )
-
-        @physical.kernel(verify=False)
-        def post_process(blocks: ilist.IList[Register, Any]):
-            bits = terminal_measure(blocks)
-            dets = detectors(bits[0])
-            obs = ilist.IList([observable(bits[0])])
-            for i in range(1, len(blocks)):
-                dets = dets + detectors(bits[i])
-                obs = obs + [observable(bits[i])]
-            return dets, obs
-
-        return post_process
+        return Readout(detectors=self.detectors, observable=self.observable)

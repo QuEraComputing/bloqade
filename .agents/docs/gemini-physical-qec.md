@@ -12,6 +12,11 @@ logical zero. Gates act on one or two such registers. For example, `q[0]`
 is the first atom in the block's row even when different rows use different
 sites. The physical compiler routes the atoms for later gates.
 
+A gate can allocate ancillas with `physical.qalloc` and return the register.
+The compiler chooses their sites. The lowerer pairs each returned register
+with the corresponding gate detector kernel, such as `s_detectors`. Each
+invocation gets its own measurement row, including calls in a broadcast.
+
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
@@ -28,8 +33,9 @@ logical zero and runs the other kernels when the code has the required gates
 and blocks. Add further checks as functions taking a microarchitecture.
 
 The default readout returns detector parities and one logical Z observable
-per block. A custom readout takes the physical registers in measurement order.
-Use `qec.terminal_measure` to collect their bits in one measurement.
+per block. Use `qec.Readout` to change the data basis or checks while keeping
+gate detectors. For raw results or checks across invocations, pass a custom
+kernel that calls `qec.terminal_measure` on the blocks in measurement order.
 
 The [Bell coincidence example](../../docs/digital/examples/gemini_physical/steane_bell_pair.py) compares the
 [Gemini logical interface](gemini-logical.md), a hand-written physical

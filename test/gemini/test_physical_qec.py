@@ -47,6 +47,10 @@ class MarkerCode(qec.Microarchitecture):
         physical.x(q[1])
 
     @physical.kernel(verify=False)
+    def observable(bits):
+        return physical.set_observable([bits[0]])
+
+    @physical.kernel(verify=False)
     def x(q: Register):
         physical.x(q[0])
 
@@ -85,6 +89,75 @@ def test_custom_block_layout_and_raw_readout():
     # The second logical bit is zero, the first is one, and both markers are one.
     for shot in task.run(shots=4, with_noise=False).return_values:
         assert [list(block) for block in shot] == [[False, True], [True, True]]
+
+
+class RecordingCX(MarkerCode):
+    """Copy the control into a fresh atom each time CX runs."""
+
+    @physical.kernel(verify=False)
+    def cx(control: Register, target: Register) -> Register:
+        record = physical.qalloc(1)
+        physical.cx(control[0], record[0])
+        physical.cx(control[0], target[0])
+        return record
+
+
+def test_flags_follow_their_first_operand_to_readout():
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(2)
+        squin.cx(q[0], q[1])
+        squin.x(q[0])
+        squin.cx(q[0], q[1])
+        return squin.broadcast.measure(q[::-1])
+
+    code = RecordingCX()
+    lower = qec.LowerToPhysical(code)
+    with pytest.raises(ValueError, match="cx_detectors"):
+        lower.emit(circuit)
+
+    kernel = lower.emit(circuit, readout=qec.terminal_measure)
+    task = physical.GeminiPhysicalSimulator().task(kernel)
+    for second, first in task.run(shots=4, with_noise=False).return_values:
+        assert list(first) == [True, True, False, True]
+        assert list(second) == [True, True]
+
+
+def test_detector_selection_follows_each_logical_gate():
+    class RecordingGates(MarkerCode):
+        # Both gates return a copy of the same [data, marker] pair.
+        @physical.kernel(verify=False)
+        def s(q: Register) -> Register:
+            record = physical.qalloc(2)
+            physical.broadcast.cx(q, record)
+            return record
+
+        z = s
+
+        @physical.kernel(verify=False)
+        def s_detectors(bits):
+            return [physical.set_detector(bits[:1], [])]
+
+        @physical.kernel(verify=False)
+        def z_detectors(bits):
+            return [physical.set_detector(bits, [])]
+
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(2)
+        squin.s(q[0])
+        squin.broadcast.z(q)
+        squin.x(q[0])
+        squin.s(q[0])
+        return squin.broadcast.measure(q[::-1])
+
+    kernel = qec.LowerToPhysical(RecordingGates()).emit(circuit)
+    result = (
+        physical.GeminiPhysicalSimulator().task(kernel).run(shots=4, with_noise=False)
+    )
+    # q1 has one Z parity. On q0 we read the data, the parity, then the flipped data.
+    assert result.detectors == [[True, False, True, True]] * 4
+    assert result.observables == [[False, True]] * 4
 
 
 def test_cx_requires_opt_in_even_with_cz_and_h():
