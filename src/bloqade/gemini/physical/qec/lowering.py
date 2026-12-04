@@ -24,7 +24,12 @@ from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningVali
 
 from bloqade.gemini import new_at, physical
 
-from .microarchitecture import Readout, Microarchitecture, terminal_measure
+from .microarchitecture import (
+    Readout,
+    Microarchitecture,
+    _location_rows,
+    terminal_measure,
+)
 
 _Locations = ilist.IList[LocationAddress, Any]
 # Each block owns the ancillas returned by its gates, in invocation order.
@@ -47,23 +52,6 @@ def _pin_block(sites: _Locations) -> Register:
         return new_at(site.zone_id, site.word_id, site.site_id)
 
     return ilist.map(pin, sites)
-
-
-def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
-    rows = tuple(
-        ilist.IList(tuple(row), elem=LocationAddressType) for row in code.locations
-    )
-    widths = {len(row) for row in rows}
-    if len(widths) != 1 or 0 in widths:
-        raise ValueError(
-            "Declare at least one block, with the same positive width in every row"
-        )
-    sites = [site for row in rows for site in row]
-    if any(not isinstance(site, LocationAddress) for site in sites):
-        raise TypeError("Each physical site must be a LocationAddress")
-    if len(sites) != len(set(sites)):
-        raise ValueError("Block locations must be distinct across the whole layout")
-    return rows
 
 
 def _turns(angle: ir.SSAValue) -> float:
@@ -109,7 +97,7 @@ class _RewriteLogicalQubits(RewriteRule):
     """Pin all data blocks before the first gate, even for interleaved allocations."""
 
     code: Microarchitecture
-    layout: tuple[_Locations, ...]
+    layout: tuple[tuple[LocationAddress, ...], ...]
     defer_initialization: bool
     initialization: DeferredInitialization | None = None
 
@@ -127,7 +115,7 @@ class _RewriteLogicalQubits(RewriteRule):
         rows = []
         blocks = self.layout[: len(allocations)]
         for sites in blocks:
-            row = emit(py.Constant(sites))
+            row = emit(py.Constant(ilist.IList(sites, elem=LocationAddressType)))
             rows.append(emit(func.Invoke((row,), callee=_pin_block)))
         if self.code.initialize_broadcast is None:
             for row in rows:
@@ -135,9 +123,7 @@ class _RewriteLogicalQubits(RewriteRule):
         else:
             angles = _preparations(node, allocations)
             if self.defer_initialization:
-                self.initialization = DeferredInitialization(
-                    angles, tuple(map(tuple, blocks))
-                )
+                self.initialization = DeferredInitialization(angles, blocks)
             else:
                 args = []
                 for values in zip(*angles):
@@ -359,7 +345,7 @@ class LowerToPhysical:
         records: _Records = {}
         qubits = _RewriteLogicalQubits(
             self.code,
-            _location_rows(self.code),
+            _location_rows(self.code.locations),
             defer_initialization=for_move and self.code.native_initialization,
         )
         rules: list[RewriteRule] = [

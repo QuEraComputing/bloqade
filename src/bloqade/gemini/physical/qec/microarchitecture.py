@@ -13,6 +13,23 @@ from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.gemini import physical
 
 
+def _location_rows(
+    locations: Sequence[Sequence[LocationAddress]],
+) -> tuple[tuple[LocationAddress, ...], ...]:
+    rows = tuple(tuple(row) for row in locations)
+    widths = {len(row) for row in rows}
+    if len(widths) != 1 or 0 in widths:
+        raise ValueError(
+            "Declare at least one block, with the same positive width in every row"
+        )
+    sites = [site for row in rows for site in row]
+    if any(not isinstance(site, LocationAddress) for site in sites):
+        raise TypeError("Each physical site must be a LocationAddress")
+    if len(sites) != len(set(sites)):
+        raise ValueError("Block locations must be distinct across the whole layout")
+    return rows
+
+
 @physical.kernel(verify=False)
 def terminal_measure(blocks: ilist.IList[Register, Any]):
     """Measure all blocks together and return one list of bits per block.
