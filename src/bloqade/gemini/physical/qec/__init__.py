@@ -5,6 +5,7 @@ from .shor import Shor9 as Shor9
 from .steane import Steane7 as Steane7
 from .lowering import LowerToPhysical as LowerToPhysical
 from .microarchitecture import (
+    Readout as Readout,
     Microarchitecture as Microarchitecture,
     terminal_measure as terminal_measure,
 )
@@ -12,6 +13,7 @@ from .microarchitecture import (
 __all__ = [
     "LowerToPhysical",
     "Microarchitecture",
+    "Readout",
     "Shor9",
     "Steane7",
     "helpers",
