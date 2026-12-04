@@ -31,13 +31,16 @@ def inject_zz_at_first_data_cz(kernel):
 @pytest.mark.parametrize(
     "code, flags", [(PlusInput(), 1), (PlusInput(use_ancillas=False), 0)]
 )
-def test_s_on_plus(code, flags):
+@pytest.mark.parametrize("roundtrip", [False, True], ids=["original", "json"])
+def test_s_on_plus(code, flags, roundtrip):
     @squin.kernel
     def phase():
         q = squin.qalloc(1)
         squin.s(q[0])
         return squin.broadcast.measure(q)
 
+    if roundtrip:
+        code = qec.loads(qec.dumps(code))
     kernel = qec.LowerToPhysical(code).emit(phase, readout=code.read_y)
     sim = physical.GeminiPhysicalSimulator()
     task = sim.task(kernel)
