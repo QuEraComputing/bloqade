@@ -1,5 +1,6 @@
 import pytest
 from bloqade.types import Register
+from kirin.ir.exception import ValidationErrorGroup
 from bloqade.lanes.dialects import move
 from bloqade.lanes.bytecode.encoding import LocationAddress
 
@@ -94,7 +95,7 @@ def test_cx_requires_opt_in_even_with_cz_and_h():
         return squin.broadcast.measure(q)
 
     with pytest.raises(ValueError, match="MarkerCode does not implement cx"):
-        qec.LowerToPhysical(MarkerCode()).emit(circuit)
+        qec.LowerToPhysical(MarkerCode()).emit(circuit, readout=qec.terminal_measure)
 
 
 def test_incomplete_readout():
@@ -103,7 +104,28 @@ def test_incomplete_readout():
         q = squin.qalloc(2)
         return squin.broadcast.measure(q[:1])
 
-    with pytest.raises(ValueError, match="Measure every allocated logical qubit"):
+    with pytest.raises(ValidationErrorGroup, match="all qubits must be measured"):
+        qec.LowerToPhysical(qec.Steane7()).emit(circuit)
+
+
+def test_duplicate_readout():
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(1)
+        return squin.broadcast.measure(q + q)
+
+    with pytest.raises(ValueError, match="distinct qubits"):
+        qec.LowerToPhysical(qec.Steane7()).emit(circuit)
+
+
+def test_measurement_must_be_returned():
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(1)
+        squin.broadcast.measure(q)
+        return q
+
+    with pytest.raises(ValueError, match="Unsupported logical operation measure"):
         qec.LowerToPhysical(qec.Steane7()).emit(circuit)
 
 
