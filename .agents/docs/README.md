@@ -7,6 +7,8 @@ Choose a kernel from `bloqade.gemini` by what one qubit represents.
 - [Physical kernels](gemini-physical.md) operate on individual atoms. Use them
   to specify gates and readout at the atom level.
 
+For experimental codes, see [Custom QEC on the Gemini physical interface](gemini-physical-qec.md).
+
 Both decorators compile a Python function into a Kirin method. The
 `bloqade.lanes` compiler validates kernels and translates them into gate
 and movement instructions.
