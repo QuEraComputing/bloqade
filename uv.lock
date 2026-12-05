@@ -2593,7 +2593,7 @@ wheels = [
 
 [[package]]
 name = "kirin-toolchain"
-version = "0.22.21"
+version = "0.22.22"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beartype" },
@@ -2601,9 +2601,9 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/19/549c28a4a841fac2ae082882576f709bf9472eb835b672f0c6849732c566/kirin_toolchain-0.22.21.tar.gz", hash = "sha256:6dc786414f5bc2e23b789fc680a813c490b49e1752236711d5eef978fd311aa1", size = 1287780, upload-time = "2026-10-14T23:40:35.719Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f9/c4/948c1d199b926aa13b0c3d31a5a3ea9dc41c699ba011f466755b0c87a01f/kirin_toolchain-0.22.22.tar.gz", hash = "sha256:651eb5c402022e88502f5038abd64d3b243fd98146a43a3b1906c8bd7cbbebd2", size = 1301505, upload-time = "2026-11-19T19:27:47.97Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/7d/ebdceb3778787d3c9fda6fbe5d5e2fc8e112ddf9dc60f3e87a478184fbda/kirin_toolchain-0.22.21-py3-none-any.whl", hash = "sha256:0d43302628fcf12b2b0eb94b22ab5ff013b24b00af1503deca061d7ee80e8ffb", size = 273988, upload-time = "2026-10-14T23:40:33.98Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/ec/55e6d41627c7a1232f4edb8bc90510db33d08fa0e1fb8353d9b8b6cd4bcb/kirin_toolchain-0.22.22-py3-none-any.whl", hash = "sha256:48d5481ce8e22a863c1ae265cb80f9d60cd516ae8bbcb11a67de6abca0413664", size = 276319, upload-time = "2026-11-19T19:27:46.512Z" },
 ]
 
 [[package]]
