@@ -40,6 +40,8 @@ class MarkerCode(qec.Microarchitecture):
     locations = (
         (LocationAddress(0, 0), LocationAddress(0, 1)),
         (LocationAddress(2, 1), LocationAddress(2, 0)),
+        (LocationAddress(4, 0), LocationAddress(4, 1)),
+        (LocationAddress(6, 0), LocationAddress(6, 1)),
     )
 
     @physical.kernel(verify=False)
@@ -59,6 +61,48 @@ class MarkerCode(qec.Microarchitecture):
         physical.cz(control[0], target[0])
 
 
+def filled_sites(task):
+    fill = next(
+        s
+        for s in task.physical_move_kernel.callable_region.walk()
+        if isinstance(s, move.Fill)
+    )
+    return tuple(fill.location_addresses)
+
+
+def test_explicit_block_allocation():
+    code = MarkerCode()
+
+    @physical.kernel(aggressive_unroll=True)
+    def circuit():
+        first = code.qalloc_at([3, 0])
+        second = code.qalloc_at([2])
+        code.x(first[0])
+        return code.terminal_measure(second + first)
+
+    task = physical.GeminiPhysicalSimulator().task(circuit)
+    assert (
+        filled_sites(task) == code.locations[3] + code.locations[0] + code.locations[2]
+    )
+    (shot,) = task.run(shots=1, with_noise=False).return_values
+    assert [list(block) for block in shot] == [
+        [False, True],
+        [True, True],
+        [False, True],
+    ]
+
+
+def test_reusing_a_block_row_fails_at_decoration():
+    code = MarkerCode()
+    with pytest.raises(ValidationErrorGroup, match="pinned by two"):
+
+        @physical.kernel(aggressive_unroll=True)
+        def circuit():
+            first = code.qalloc_at([1])
+            second = code.alloc_at(1)
+            return code.terminal_measure(first + [second])
+
+
 def test_custom_block_layout_and_raw_readout():
     @squin.kernel
     def circuit():
@@ -76,12 +120,7 @@ def test_custom_block_layout_and_raw_readout():
     code = MarkerCodeWithCX()
     compiled = qec.LowerToPhysical(code).emit(circuit, readout=qec.terminal_measure)
     task = physical.GeminiPhysicalSimulator().task(compiled)
-    fill = next(
-        s
-        for s in task.physical_move_kernel.callable_region.walk()
-        if isinstance(s, move.Fill)
-    )
-    assert tuple(fill.location_addresses) == code.locations[0] + code.locations[1]
+    assert filled_sites(task) == code.locations[0] + code.locations[1]
     # The second logical bit is zero, the first is one, and both markers are one.
     for shot in task.run(shots=4, with_noise=False).return_values:
         assert [list(block) for block in shot] == [[False, True], [True, True]]
