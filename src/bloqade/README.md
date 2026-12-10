@@ -11,7 +11,7 @@ simulator interfaces, and decoding workflows live here. Import the SDK with
 
 | Distribution | What it provides |
 | --- | --- |
-| `bloqade-circuit` | Circuit programming, with the `cirq`, `qasm2`, `qasm3`, `qbraid`, `vis`, and `stim` extras enabled by default. |
+| `bloqade-circuit` | Circuit programming, with the `cirq`, `qasm2`, `qasm3`, `qbraid`, and `stim` extras enabled by default. |
 | `bloqade-analog` | Analog neutral atom programming with `bloqade.analog`. |
 | `bloqade-lanes` | Neutral atom compiler dialects and passes, including placement and atom movement. |
 | `bloqade-tsim` | Sampling noisy quantum circuits with non-Clifford gates. |

@@ -21,14 +21,14 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "bloqade-circuit[cirq,qasm2,qasm3,qbraid,vis,stim]~=0.15.6",
+    "bloqade-circuit[cirq,qasm2,qasm3,qbraid,stim]~=0.16.1",
     "bloqade-analog~=0.16.9",
-    "bloqade-lanes>=0.13.0",
+    "bloqade-lanes>=0.14.0",
     "bloqade-tsim~=1.1.0",
-    "bloqade-core~=0.6.15",
-    "bloqade-decoders>=0.7.0",
-    "bloqade-ppvm~=0.3.0",
-    "kirin-toolchain~=0.22.21",
+    "bloqade-core~=0.7.0",
+    "bloqade-decoders>=0.8.0",
+    "bloqade-ppvm~=0.5.0",
+    "kirin-toolchain~=0.23.0",
     "numpy>=2.2.6",
     "scipy>=1.15.3",
     "rustworkx>=0.17.1",
@@ -55,6 +55,8 @@ decoding = [
 ]
 atom-vis = [
     "bloqade-lanes[visualization]",
+    # `bloqade.gemini.visualize` imports matplotlib directly.
+    "matplotlib>=3.9.4",
     # The interactive architecture controller uses plotly.js overlay internals.
     # Test a new major release in a browser before relaxing this upper bound.
     # Kaleido v1 image export requires Plotly 6.1.1 or newer. MP4 export

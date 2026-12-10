@@ -28,9 +28,7 @@ from bloqade.gemini import logical
 def roundtrip(value):
     serializer = JSONSerializer()
     unit = Serializer().serialize(value)
-    payload = serializer.encode(
-        SerializationModule(symbol_table={}, body=unit, version="1.0.0")
-    )
+    payload = serializer.encode(SerializationModule(body=unit, version="1.0.0"))
     module = serializer.decode(payload)
     assert module.body is not None
     return Deserializer(dialect_group=structural_no_opt).deserialize(module.body)
@@ -124,10 +122,8 @@ def test_compiled_move_program_roundtrip(simulation):
     payload = serializer.encode(program.dialects.encode(program, version="1.0.0"))
     restored = program.dialects.decode(serializer.decode(payload))
     restored.verify()
-    assert (
-        serializer.encode(restored.dialects.encode(restored, version="1.0.0"))
-        == payload
-    )
+    # Decoding shares equal attributes, so re-encoding isn't byte-identical.
+    assert restored.print_str() == program.print_str()
     from bloqade.lanes.analysis import atom
     from bloqade.lanes.arch.gemini.physical import get_arch_spec as get_physical_spec
 
