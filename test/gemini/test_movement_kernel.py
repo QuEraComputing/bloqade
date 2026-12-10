@@ -306,7 +306,7 @@ def test_move_to_cz_full_pipeline_regression():
 
     Two sub-cases:
     1. Plain CZ baseline (no move_to) — establishes the AOD shot baseline.
-    2. Pre-positioned CZ — move_to places q1 at the CZ-partner slot of q0
+    2. Pre-positioned CZ — move_to places q0 at the CZ-partner slot of q1
        before the CZ, so the compiler should need zero additional forward
        moves at the CZ site.
 
@@ -319,13 +319,11 @@ def test_move_to_cz_full_pipeline_regression():
 
     arch = get_arch_spec()
 
-    # Word 0 and word 1 are a CZ pair. Pre-positioning q1 at word 1 puts atoms
-    # in blockade range before the CZ.
-    assert (
-        arch.get_cz_partner(LocationAddress(zone_id=0, word_id=0, site_id=0))
-        is not None
-    )
-    q1_cz_slot = LocationAddress(zone_id=0, word_id=1, site_id=0)
+    # qalloc(2) puts q1 at word 0, site 1. Automatic placement moves q0 to the
+    # CZ partner of that slot, so pre-positioning q0 there gives schedules that
+    # can be compared shot for shot.
+    q0_cz_slot = arch.get_cz_partner(LocationAddress(zone_id=0, word_id=0, site_id=1))
+    assert q0_cz_slot is not None
 
     @movement_kernel
     def k_plain():
@@ -336,7 +334,7 @@ def test_move_to_cz_full_pipeline_regression():
     @movement_kernel(verify=False)
     def k_prepos():
         q = squin.qalloc(2)
-        move_to([q[1]], [q1_cz_slot])
+        move_to([q[0]], [q0_cz_slot])
         squin.cz(q[0], q[1])
         return squin.broadcast.measure(q)
 
