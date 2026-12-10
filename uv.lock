@@ -358,7 +358,7 @@ css = [
 
 [[package]]
 name = "bloqade"
-version = "0.39.0.dev0"
+version = "0.40.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "bloqade-analog" },
