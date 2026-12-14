@@ -6,15 +6,24 @@ from bloqade.gemini import physical
 from .microarchitecture import Readout, Microarchitecture
 
 
+@physical.kernel(verify=False)
+def _s_without_ancillas(q: Register):
+    physical.cz(q[0], q[2])
+    physical.broadcast.s(q[::2])
+
+
 class FourQubit(Microarchitecture):
     """The [[4,1,2]] code with stabilizers XXXX, ZZII and IIZZ.
 
     We use the codewords of Leung et al. (https://arxiv.org/abs/quant-ph/9704002),
-    with logical X = X0 X1 and Z = Z0 Z2. Each S gate allocates one fresh flag
-    in addition to the four data atoms. The compiler chooses its location.
-    Each call returns its flag for ``s_detectors`` at terminal measurement.
+    with logical X = X0 X1 and Z = Z0 Z2. Set `use_ancillas=False` to apply
+    S directly as S0 S2 CZ02 without fault detection by the flag.
 
-    On an encoded input, any single Pauli fault at a gate location in ``s``
+    By default, each S gate allocates one fresh flag in addition to the four
+    data atoms. The compiler chooses its location. Each call returns its
+    flag for ``s_detectors`` at terminal measurement.
+
+    On an encoded input, any single Pauli fault in the flagged S
     either raises the flag, changes a stabilizer, or acts trivially. Full
     syndrome extraction also requires the XXXX check. Terminal Z readout
     gives the two ZZ checks, then one flag bit per S in execution order.
@@ -24,6 +33,10 @@ class FourQubit(Microarchitecture):
         tuple(LocationAddress(word, site) for site in range(4))
         for word in range(0, 20, 2)
     )
+
+    def __init__(self, *, use_ancillas: bool = True):
+        if not use_ancillas:
+            self.s = _s_without_ancillas
 
     @physical.kernel(verify=False)
     def initialize(q: Register):

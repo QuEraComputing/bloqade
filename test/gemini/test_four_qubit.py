@@ -1,6 +1,7 @@
 from itertools import product
 
 import cirq
+import pytest
 from bloqade.types import Register
 from kirin.dialects import ilist
 from bloqade.cirq_utils import emit_circuit
@@ -27,25 +28,29 @@ def inject_zz_at_first_data_cz(kernel):
     gate.Z(cz.targets).insert_after(cz)
 
 
-def test_flagged_s_on_plus():
+@pytest.mark.parametrize(
+    "code, flags", [(PlusInput(), 1), (PlusInput(use_ancillas=False), 0)]
+)
+def test_s_on_plus(code, flags):
     @squin.kernel
     def phase():
         q = squin.qalloc(1)
         squin.s(q[0])
         return squin.broadcast.measure(q)
 
-    code = PlusInput()
     kernel = qec.LowerToPhysical(code).emit(phase, readout=code.read_y)
     sim = physical.GeminiPhysicalSimulator()
-    clean = sim.task(kernel).run(shots=8, with_noise=False)
+    task = sim.task(kernel)
+    assert task.noiseless_tsim_circuit.stim_circuit.num_qubits == 4 + flags
+    clean = task.run(shots=8, with_noise=False)
     assert clean.observables == [[False]] * 8  # S|+> has logical Y = +1.
-    assert clean.detectors == [[False]] * 8
+    assert clean.detectors == [[False] * flags] * 8
 
     # Z0 Z2 is logical Z. It reverses Y without changing any stabilizer.
     inject_zz_at_first_data_cz(kernel)
     faulty = sim.task(kernel).run(shots=8, with_noise=False)
     assert faulty.observables == [[True]] * 8
-    assert faulty.detectors == [[True]] * 8
+    assert faulty.detectors == [[True] * flags] * 8
 
 
 def test_repeated_s_preserves_the_first_flag():

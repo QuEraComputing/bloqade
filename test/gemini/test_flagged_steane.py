@@ -54,10 +54,12 @@ def _check_distance_three(noisy: stim.Circuit):
     assert len(witness) == 3
 
 
+@pytest.mark.parametrize(
+    "code, gate_checks",
+    [(qec.FlaggedSteane7(), 14), (qec.FlaggedSteane7(use_ancillas=False), 0)],
+)
 @pytest.mark.parametrize("measure_y", [False, True], ids=["Z-to-Z", "X-to-Y"])
-def test_flagged_s_action_and_distance(measure_y):
-    code = qec.FlaggedSteane7()
-
+def test_s_action_and_distance(measure_y, code, gate_checks):
     @squin.kernel
     def phase():
         q = squin.qalloc(1)
@@ -82,10 +84,14 @@ def test_flagged_s_action_and_distance(measure_y):
     )
     task = physical.GeminiPhysicalSimulator().task(kernel)
     shots = task.run(shots=8, with_noise=False)
-    assert shots.detectors == [[False] * 17] * 8
+    assert shots.detectors == [[False] * (3 + gate_checks)] * 8
     assert shots.observables == [[not measure_y]] * 8
 
     ideal = task.noiseless_tsim_circuit.stim_circuit
+    if not gate_checks:
+        assert ideal.num_qubits == 7
+        return
+
     _check_distance_three(_gate_faults(ideal))
     if measure_y:
         # Z after the phase on the parity accumulator spreads to logical Z.
