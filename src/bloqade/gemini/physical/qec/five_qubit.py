@@ -73,9 +73,7 @@ def _check(q: Register, s: Qubit, f: Qubit, order, zs, ys):
 
 
 @physical.kernel(verify=False)
-def _cnot(control: Register, target: Register) -> Register:
-    """Return eight pairs of syndrome and flag atoms in check order."""
-    a = physical.qalloc(16)
+def _first_piece(control: Register, target: Register):
     q = control + target
     ends = [q[0], q[4], q[5], q[9]]
     physical.broadcast.h(ends)
@@ -87,7 +85,27 @@ def _cnot(control: Register, target: Register) -> Register:
     for i in range(3):
         physical.cx(control[active[i]], target[active[(i + 2) % 3]])
 
-    # Fig. 2(b) gives the signed joint stabilizers after these six CNOTs.
+
+@physical.kernel(verify=False)
+def _second_piece(control: Register, target: Register):
+    q = control + target
+    ends = [q[0], q[4], q[5], q[9]]
+    active = [0, 2, 4]
+    for i in range(3):
+        physical.cx(control[active[i]], target[active[(i + 1) % 3]])
+    physical.broadcast.y([q[2], q[7]])
+    physical.broadcast.s_adj(ends)
+    physical.broadcast.h(ends)
+
+
+@physical.kernel(verify=False)
+def _cnot(control: Register, target: Register) -> Register:
+    """Return eight pairs of syndrome and flag atoms in check order."""
+    a = physical.qalloc(16)
+    _first_piece(control, target)
+
+    q = control + target
+    # Fig. 2(b) gives the signed joint stabilizers after the first six CNOTs.
     # For check 1 interchange interactions 2 and 3 of Fig. 12 for a fixed
     # sweep. For check 4 use the Y on control site 4 specified in Fig. 2(b).
     _check(q, a[0], a[1], [0, 2, 1, 7, 4, 9], [1, 4], [0])
@@ -99,20 +117,27 @@ def _cnot(control: Register, target: Register) -> Register:
     _check(q, a[12], a[13], [0, 2, 6, 7, 8, 9], [0, 2, 7, 8, 9], [])
     _check(q, a[14], a[15], [6, 7, 8, 9], [], [6])
 
-    for i in range(3):
-        physical.cx(control[active[i]], target[active[(i + 1) % 3]])
-    physical.broadcast.y([q[2], q[7]])
-    physical.broadcast.s_adj(ends)
-    physical.broadcast.h(ends)
+    _second_piece(control, target)
     return a
 
 
-class FiveQubit(Microarchitecture):
-    """Two canonical [[5,1,3]] blocks with 16 fresh atoms per CNOT.
+@physical.kernel(verify=False)
+def _cnot_without_ancillas(control: Register, target: Register):
+    _first_piece(control, target)
+    _second_piece(control, target)
 
-    Default readout reports each intermediate syndrome and flag bit as a
-    detector and the uncorrected five-bit Z parity of each block as an
-    observable. To correct a CNOT at a clean encoding/readout boundary,
+
+class FiveQubit(Microarchitecture):
+    """Two canonical [[5,1,3]] blocks with a pieceable CNOT.
+
+    By default each CNOT uses 16 fresh atoms. Set `use_ancillas=False`
+    to skip the intermediate checks and keep all nine data CNOTs.
+    Without the check records, `correct_cnot` cannot correct faults.
+
+    Default readout reports the uncorrected five-bit Z parity of each block
+    as an observable. With ancillas, it also reports each intermediate
+    syndrome and flag bit as a detector.
+    To correct a CNOT at a clean encoding/readout boundary,
     pass `readout=code.decoded_readout` to the lowerer and call
     `correct_cnot(control_row, target_row)` on each shot.
     Logical H decodes and re-encodes without fault protection.
@@ -129,6 +154,10 @@ class FiveQubit(Microarchitecture):
     initialize = _encode
     x = physical.broadcast.x
     z = physical.broadcast.z
+
+    def __init__(self, *, use_ancillas: bool = True):
+        if not use_ancillas:
+            self.cx = _cnot_without_ancillas
 
     @physical.kernel(verify=False)
     def h(q: Register):
