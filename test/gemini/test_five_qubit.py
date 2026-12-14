@@ -1,6 +1,7 @@
 from itertools import product
 
 import stim
+import pytest
 from bloqade.stim import Circuit
 from bloqade.qubit import stmts as qubit
 from bloqade.squin.gate import stmts as gate
@@ -19,7 +20,20 @@ def classical_cnot():
     return squin.broadcast.measure(q)
 
 
-def test_cnot_in_the_x_basis():
+def test_cnot_without_ancillas():
+    code = qec.FiveQubit(use_ancillas=False)
+    kernel = qec.LowerToPhysical(code).emit(classical_cnot)
+    task = physical.GeminiPhysicalSimulator().task(kernel)
+    assert task.noiseless_tsim_circuit.stim_circuit.num_qubits == 10
+    shots = task.run(shots=4, with_noise=False)
+    assert shots.observables == [[True, True]] * 4
+    assert shots.detectors == [[]] * 4
+
+
+@pytest.mark.parametrize(
+    "code, records", [(qec.FiveQubit(), 16), (qec.FiveQubit(use_ancillas=False), 0)]
+)
+def test_cnot_in_the_x_basis(code, records):
     @squin.kernel
     def phase_kickback():
         q = squin.qalloc(2)
@@ -29,7 +43,6 @@ def test_cnot_in_the_x_basis():
         squin.broadcast.h(q)
         return squin.broadcast.measure(q)
 
-    code = qec.FiveQubit()
     kernel = qec.LowerToPhysical(code).emit(
         phase_kickback, readout=code.decoded_readout
     )
@@ -38,7 +51,7 @@ def test_cnot_in_the_x_basis():
     )
     for control, target in rows.return_values:
         assert list(control[:5]) == list(target) == [0, 0, 0, 0, 1]
-        assert list(control[5:]) == [0] * 16
+        assert list(control[5:]) == [0] * records
 
 
 def test_flag_disambiguates_two_cnot_faults():
