@@ -34,6 +34,11 @@ The [FiveQubit subclass](../../src/bloqade/gemini/physical/qec/five_qubit.py)
 uses fresh syndrome and flag atoms inside a pieceable CNOT. Its
 `decoded_readout` supplies the outgoing syndrome for `five_qubit.correct_cnot`.
 
+`FourQubit`, `FiveQubit` and `FlaggedSteane7` enable gate ancillas by default.
+Pass `use_ancillas=False` to their constructors to run the same data gates
+without the intermediate checks, gate detectors or associated fault protection.
+Data readout is unchanged.
+
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare
 its noiseless logical readout with direct simulation. The check always tests
