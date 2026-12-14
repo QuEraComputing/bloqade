@@ -14,6 +14,11 @@ experiments live under `bloqade.gemini.logical` (`device`, `simulation`,
 comment explaining a real optional-dependency or type-only requirement;
 working around a lanes-to-Gemini cycle is not acceptable.
 
+`logical2` is internal. Document it only in agent docs until `logical` is
+deprecated. It adapts logical source and grouped readout for local comparison.
+Keep encoding and gate definitions in `physical.qec.Steane7`. Use the
+physical simulator for scheduling, routing, noise and sampling.
+
 Lanes owns and registers the shared compiler method tables, including validation,
 qubit-address analysis, Steane type inference, and measurement analysis. Compiler
 callers do not need to import Gemini to register them, and Gemini must not

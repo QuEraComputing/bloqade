@@ -299,7 +299,6 @@ class LowerToPhysical:
         calls on that first operand, in call order. Pass `qec.terminal_measure`
         for raw bits in this order.
         """
-        layout = _location_rows(self.code)
         mt = kernel.similar()
         check_call_graph(mt)
         AggressiveUnroll(mt.dialects).fixpoint(mt)
@@ -312,21 +311,29 @@ class LowerToPhysical:
             ]
         ).validate(mt).raise_if_invalid()
 
+        return self._expand(mt, readout=readout or self.code.default_post_processing)
+
+    def _expand(
+        self, mt: ir.Method, *, readout: Readout | ir.Method | None
+    ) -> ir.Method:
+        """Expand a validated flat circuit in place.
+
+        A frontend that already supplies grouped physical readout and
+        classical post-processing passes `readout=None`.
+        """
         if self.code.initialize_broadcast is not None:
             rewrite.Walk(RewriteNonCliffordToU3()).rewrite(mt.code)
 
         mt.dialects = physical.kernel
         records: _Records = {}
-        rewrite.Walk(
-            rewrite.Chain(
-                _RewriteLogicalQubits(self.code, layout),
-                _RewriteLogicalGate(self.code, records),
-                _RewriteTerminalMeasure(
-                    self.code, readout or self.code.default_post_processing, records
-                ),
-                _RejectUnsupportedOperation(),
-            )
-        ).rewrite(mt.code)
+        rules: list[RewriteRule] = [
+            _RewriteLogicalQubits(self.code, _location_rows(self.code)),
+            _RewriteLogicalGate(self.code, records),
+        ]
+        if readout is not None:
+            rules.append(_RewriteTerminalMeasure(self.code, readout, records))
+            rules.append(_RejectUnsupportedOperation())
+        rewrite.Walk(rewrite.Chain(rules)).rewrite(mt.code)
         assert physical.kernel.run_pass is not None
         physical.kernel.run_pass(mt, aggressive_unroll=True)
         return mt
