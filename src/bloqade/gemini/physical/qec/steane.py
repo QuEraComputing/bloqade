@@ -6,7 +6,7 @@ from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.arch.gemini.logical import steane7_initialize
 
 from bloqade.gemini import physical
-from bloqade.gemini.logical.stdlib import set_detector, set_observable
+from bloqade.gemini.steane_defaults import set_detector, set_observable
 
 from .helpers import cx_from_cz_h
 from .microarchitecture import Microarchitecture
