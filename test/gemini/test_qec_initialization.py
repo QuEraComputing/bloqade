@@ -77,3 +77,31 @@ def test_custom_encoder_replaces_steane_preparation():
     task = physical.GeminiPhysicalSimulator().task(compiled)
     (row,) = task.run(shots=1, with_noise=False).return_values[0]
     assert list(row) == [True] * 7
+
+
+def test_encoded_t_takes_precedence_over_preparation():
+    class SteaneWithT(qec.Steane7):
+        @physical.kernel(verify=False)
+        def t(q):
+            # Apply the phase to the logical Z parity, then uncompute it.
+            physical.cx(q[1], q[0])
+            physical.cx(q[5], q[0])
+            physical.t(q[0])
+            physical.cx(q[5], q[0])
+            physical.cx(q[1], q[0])
+
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(1)
+        squin.h(q[0])
+        squin.t(q[0])
+        squin.t(q[0])
+        squin.s_adj(q[0])
+        squin.h(q[0])
+        return squin.broadcast.measure(q)
+
+    compiled = qec.LowerToPhysical(SteaneWithT()).emit(circuit)
+    task = physical.GeminiPhysicalSimulator().task(compiled)
+    result = task.run(shots=8, with_noise=False)
+    assert result.observables == [[False]] * 8
+    assert not any(map(any, result.detectors))

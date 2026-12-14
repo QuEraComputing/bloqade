@@ -146,6 +146,12 @@ def _join(node: ir.Statement, registers: tuple[ir.SSAValue, ...]) -> ir.SSAValue
     return row
 
 
+def _gate_name(node: gate.Gate) -> str:
+    if isinstance(node, gate.SingleQubitNonHermitianGate) and node.adjoint:
+        return node.name + "_adj"
+    return node.name
+
+
 def _is_transversal(gadget: ir.Method) -> bool:
     """Only fuse gates that operate directly on whole input registers.
 
@@ -170,9 +176,7 @@ class _RewriteLogicalGate(RewriteRule):
             node, (gate.SingleQubitGate, gate.ControlledGate, gate.TwoQubitGate)
         ):
             return RewriteResult()
-        name = node.name
-        if isinstance(node, gate.SingleQubitNonHermitianGate) and node.adjoint:
-            name += "_adj"
+        name = _gate_name(node)
         gadget = getattr(self.code, name, None)
         if gadget is None:
             raise ValueError(f"{type(self.code).__name__} does not implement {name}")
@@ -289,7 +293,8 @@ class LowerToPhysical:
         Scalar and broadcast gates with one or two qubit operands and no
         angles use the code's gate kernels. Codes with `initialize_broadcast`
         also accept constant U3, Rx, Ry, Rz or T preparations as the first
-        gate on each affected qubit.
+        gate on each affected qubit. An explicit `t` or `t_adj` kernel
+        takes precedence over preparation.
         The default and `Readout` modes return (detectors, observables) in
         source measurement order. Each block's data checks precede its gate
         checks in invocation order, including each scalar call in a broadcast.
@@ -322,7 +327,11 @@ class LowerToPhysical:
         classical post-processing passes `readout=None`.
         """
         if self.code.initialize_broadcast is not None:
-            rewrite.Walk(RewriteNonCliffordToU3()).rewrite(mt.code)
+            rewrite.Walk(
+                RewriteNonCliffordToU3(),
+                skip=lambda op: isinstance(op, gate.T)
+                and getattr(self.code, _gate_name(op), None) is not None,
+            ).rewrite(mt.code)
 
         mt.dialects = physical.kernel
         records: _Records = {}
