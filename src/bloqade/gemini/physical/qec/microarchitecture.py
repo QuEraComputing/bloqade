@@ -96,8 +96,15 @@ class Microarchitecture(ABC):
     ------------------------
 
     * `initialize(q)` prepares logical zero in one data register.
+    * If defined, `initialize_broadcast(theta, phi, lam, blocks)` replaces
+      the individual calls to `initialize`. It encodes all data registers
+      together in allocation order. Each angle list contains one U3 angle
+      in radians per register. Qubits without a preparation get zero angles.
     * A gate takes one or two data registers, with the control first for
       controlled gates. Use the SQuIN gate name, including the `_adj` suffix.
+    * Kernels that apply only SQuIN gates to whole registers can run
+      once on concatenated blocks. Kernels that index a block, allocate
+      ancillas or call other kernels run separately for each operand pair.
     * A gate can allocate fresh ancillas with `physical.qalloc`. The compiler
       chooses their locations. Rotate them into their measurement bases and
       return the register, including any ancillas allocated by subgates.
@@ -169,6 +176,11 @@ class Microarchitecture(ABC):
     @abstractmethod
     def initialize(self) -> ir.Method:
         """Physical kernel that prepares logical zero in one allocated block."""
+
+    @property
+    def initialize_broadcast(self) -> ir.Method | None:
+        """Optional physical kernel that prepares all blocks together."""
+        return None
 
     @property
     def default_post_processing(self) -> Readout:

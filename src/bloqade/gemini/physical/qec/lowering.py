@@ -1,3 +1,4 @@
+from math import tau
 from typing import Any
 from dataclasses import dataclass
 
@@ -5,16 +6,17 @@ from kirin import ir, types, rewrite
 from bloqade.qubit import stmts as qubit
 from bloqade.types import Register
 from kirin.dialects import py, func, ilist
-from bloqade.analysis import address
 from kirin.validation import ValidationSuite
 from kirin.rewrite.abc import RewriteRule, RewriteResult
 from bloqade.squin.gate import stmts as gate
+from bloqade.lanes.utils import constant_float
 from bloqade.rewrite.passes import AggressiveUnroll
 from bloqade.lanes.dialects.arch import LocationAddressType
 from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.validation.recursion import check_call_graph
 from bloqade.lanes.validation.flat_block import FlatBlockValidation
 from bloqade.lanes.validation.kernel_args import KernelArgumentValidation
+from bloqade.squin.rewrite.non_clifford_to_U3 import RewriteNonCliffordToU3
 from bloqade.lanes.validation.terminal_measure import (
     PhysicalTerminalMeasurementValidation,
 )
@@ -64,31 +66,107 @@ def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
     return rows
 
 
+def _radians(angle: ir.SSAValue) -> float:
+    """Convert a folded SQuIN angle in turns to a kernel argument in radians."""
+    turns = constant_float(angle)
+    if turns is None:
+        raise ValueError("Initial rotation angles must be constant")
+    return tau * turns
+
+
+def _preparations(block: ir.Block, allocations: list[qubit.New]):
+    """Consume first-gate rotations, defaulting unrotated inputs to zero."""
+    angles = {}
+    used = set()
+    for stmt in list(block.stmts):
+        if isinstance(stmt, gate.U3):
+            state = (_radians(stmt.theta), _radians(stmt.phi), _radians(stmt.lam))
+            for q in _register(stmt.qubits):
+                if q in used:
+                    raise ValueError(
+                        "A state preparation must be the first gate on its qubit"
+                    )
+                angles[q] = state
+                used.add(q)
+            stmt.delete()
+        elif isinstance(
+            stmt, (gate.SingleQubitGate, gate.ControlledGate, gate.TwoQubitGate)
+        ):
+            for operand in stmt.args:
+                used.update(_register(operand))
+    return [angles.get(node.result, (0.0, 0.0, 0.0)) for node in allocations]
+
+
 @dataclass
-class _RewriteLogicalQubit(RewriteRule):
-    """Pin and initialize one block at the logical qubit's address."""
+class _RewriteLogicalQubits(RewriteRule):
+    """Pin all data blocks before the first gate, even for interleaved allocations."""
 
-    addresses: dict[ir.SSAValue, address.Address]
+    code: Microarchitecture
     layout: tuple[_Locations, ...]
-    initialize: ir.Method
 
-    def rewrite_Statement(self, node: ir.Statement) -> RewriteResult:
-        if not isinstance(node, qubit.New):
+    def rewrite_Block(self, node: ir.Block) -> RewriteResult:
+        allocations = [s for s in node.stmts if isinstance(s, qubit.New)]
+        if not allocations:
             return RewriteResult()
-        index = self.addresses.get(node.result)
-        if not isinstance(index, address.AddressQubit):
-            return RewriteResult()
-        row = py.Constant(self.layout[index.data])
-        row.insert_before(node)
-        block = func.Invoke((row.result,), callee=_pin_block)
-        node.replace_by(block)
-        func.Invoke((block.result,), callee=self.initialize).insert_after(block)
+        if len(allocations) > len(self.layout):
+            raise ValueError(f"Code layout has room for {len(self.layout)} blocks")
+
+        def emit(stmt: ir.Statement) -> ir.SSAValue:
+            stmt.insert_before(allocations[0])
+            return stmt.results[0]
+
+        rows = []
+        for sites in self.layout[: len(allocations)]:
+            row = emit(py.Constant(sites))
+            rows.append(emit(func.Invoke((row,), callee=_pin_block)))
+        if self.code.initialize_broadcast is None:
+            for row in rows:
+                emit(func.Invoke((row,), callee=self.code.initialize))
+        else:
+            angles = _preparations(node, allocations)
+            args = [
+                emit(py.Constant(ilist.IList(values, elem=types.Float)))
+                for values in zip(*angles)
+            ]
+            args.append(emit(ilist.New(rows)))
+            emit(func.Invoke(tuple(args), callee=self.code.initialize_broadcast))
+        for allocation, row in zip(allocations, rows, strict=True):
+            allocation.result.replace_by(row)
+            allocation.delete()
         return RewriteResult(has_done_something=True)
+
+
+def _join(node: ir.Statement, registers: tuple[ir.SSAValue, ...]) -> ir.SSAValue:
+    """Concatenate physical registers in order before the given operation."""
+    row = registers[0]
+    for register in registers[1:]:
+        joined = py.Add(row, register)
+        joined.insert_before(node)
+        row = joined.result
+    return row
+
+
+def _gate_name(node: gate.Gate) -> str:
+    if isinstance(node, gate.SingleQubitNonHermitianGate) and node.adjoint:
+        return node.name + "_adj"
+    return node.name
+
+
+def _is_transversal(gadget: ir.Method) -> bool:
+    """Only fuse gates that operate directly on whole input registers.
+
+    Indexing, allocation or a call to another kernel requires a separate
+    invocation for each block.
+    """
+    return all(
+        isinstance(stmt, (gate.Gate, func.ConstantNone, func.Return))
+        for stmt in gadget.callable_region.walk()
+    )
 
 
 @dataclass
 class _RewriteLogicalGate(RewriteRule):
-    """Invoke the code's gadget for each set of broadcast operands."""
+    """Keep transversal broadcasts together and invoke other gadgets per block."""
 
     code: Microarchitecture
     records: _Records
@@ -98,16 +176,19 @@ class _RewriteLogicalGate(RewriteRule):
             node, (gate.SingleQubitGate, gate.ControlledGate, gate.TwoQubitGate)
         ):
             return RewriteResult()
-        name = node.name
-        if isinstance(node, gate.SingleQubitNonHermitianGate) and node.adjoint:
-            name += "_adj"
+        name = _gate_name(node)
         gadget = getattr(self.code, name, None)
         if gadget is None:
             raise ValueError(f"{type(self.code).__name__} does not implement {name}")
-        for operands in zip(*map(_register, node.args), strict=True):
+        registers = tuple(map(_register, node.args))
+        calls = list(zip(*registers, strict=True))
+        has_ancillas = gadget.return_type.is_subseteq(types.hint2type(Register))
+        if len(calls) > 1 and not has_ancillas and _is_transversal(gadget):
+            calls = [tuple(_join(node, blocks) for blocks in registers)]
+        for operands in calls:
             call = func.Invoke(operands, callee=gadget)
             call.insert_before(node)
-            if gadget.return_type.is_subseteq(types.hint2type(Register)):
+            if has_ancillas:
                 self.records.setdefault(operands[0], []).append((name, call.result))
         node.delete()
         return RewriteResult(has_done_something=True)
@@ -140,12 +221,8 @@ class _RewriteTerminalMeasure(RewriteRule):
             # Custom kernels receive one register per block, data first.
             rows = []
             for block in ordered:
-                row = block
-                for _, ancillas in self.records.get(block, ()):
-                    joined = py.Add(row, ancillas)
-                    joined.insert_before(node)
-                    row = joined.result
-                rows.append(row)
+                records = self.records.get(block, ())
+                rows.append(_join(node, (block, *(reg for _, reg in records))))
             blocks = ilist.New(rows)
             blocks.insert_before(node)
             node.replace_by(func.Invoke((blocks.result,), callee=self.readout))
@@ -214,7 +291,10 @@ class LowerToPhysical:
         The source is a parameterless, straight-line SQuIN circuit ending in
         `return squin.broadcast.measure(register)` over all allocated qubits.
         Scalar and broadcast gates with one or two qubit operands and no
-        angles use the code's gate kernels.
+        angles use the code's gate kernels. Codes with `initialize_broadcast`
+        also accept constant U3, Rx, Ry, Rz or T preparations as the first
+        gate on each affected qubit. An explicit `t` or `t_adj` kernel
+        takes precedence over preparation.
         The default and `Readout` modes return (detectors, observables) in
         source measurement order. Each block's data checks precede its gate
         checks in invocation order, including each scalar call in a broadcast.
@@ -224,7 +304,6 @@ class LowerToPhysical:
         calls on that first operand, in call order. Pass `qec.terminal_measure`
         for raw bits in this order.
         """
-        layout = _location_rows(self.code)
         mt = kernel.similar()
         check_call_graph(mt)
         AggressiveUnroll(mt.dialects).fixpoint(mt)
@@ -237,22 +316,33 @@ class LowerToPhysical:
             ]
         ).validate(mt).raise_if_invalid()
 
-        analysis = address.AddressAnalysis(mt.dialects)
-        frame, _ = analysis.run(mt)
-        if analysis.qubit_count > len(layout):
-            raise ValueError(f"Code layout has room for {len(layout)} blocks")
+        return self._expand(mt, readout=readout or self.code.default_post_processing)
+
+    def _expand(
+        self, mt: ir.Method, *, readout: Readout | ir.Method | None
+    ) -> ir.Method:
+        """Expand a validated flat circuit in place.
+
+        A frontend that already supplies grouped physical readout and
+        classical post-processing passes `readout=None`.
+        """
+        if self.code.initialize_broadcast is not None:
+            rewrite.Walk(
+                RewriteNonCliffordToU3(),
+                skip=lambda op: isinstance(op, gate.T)
+                and getattr(self.code, _gate_name(op), None) is not None,
+            ).rewrite(mt.code)
 
         mt.dialects = physical.kernel
         records: _Records = {}
-        rewrite.Walk(
-            rewrite.Chain(
-                _RewriteLogicalQubit(frame.entries, layout, self.code.initialize),
-                _RewriteLogicalGate(self.code, records),
-                _RewriteTerminalMeasure(
-                    self.code, readout or self.code.default_post_processing, records
-                ),
-                _RejectUnsupportedOperation(),
-            )
-        ).rewrite(mt.code)
+        rules: list[RewriteRule] = [
+            _RewriteLogicalQubits(self.code, _location_rows(self.code)),
+            _RewriteLogicalGate(self.code, records),
+        ]
+        if readout is not None:
+            rules.append(_RewriteTerminalMeasure(self.code, readout, records))
+            rules.append(_RejectUnsupportedOperation())
+        rewrite.Walk(rewrite.Chain(rules)).rewrite(mt.code)
+        assert physical.kernel.run_pass is not None
         physical.kernel.run_pass(mt, aggressive_unroll=True)
         return mt

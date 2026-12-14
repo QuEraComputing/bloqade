@@ -6,9 +6,12 @@ with a broadcast measurement of all logical qubits. Pass the circuit to
 `LowerToPhysical(code).emit` and run the result on the physical simulator.
 
 A `Microarchitecture` subclass declares a table of initial atom locations
-on Gemini. The rewrite pins each new block to the next row and passes that
-ordered register of atoms to the code's `initialize` kernel to prepare
-logical zero. Gates act on one or two such registers. For example, `q[0]`
+on Gemini. The rewrite pins each block to the next row. Codes can prepare
+logical zero per block with `initialize`, or prepare the full register with
+`initialize_broadcast` and one set of initial rotations per block.
+
+Gates act on one or two registers. Gates that act on whole registers can
+run on several blocks together. For example, `q[0]`
 is the first atom in the block's row even when different rows use different
 sites. The physical compiler routes the atoms for later gates.
 
@@ -19,10 +22,11 @@ register separate until terminal measurement.
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
-transversal H and CZ and defines controlled X with
-`cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
+the Clifford gates transversally, including the Steane sign conventions
+for S, sqrt(X) and CY. It shares its encoder, gates and readout with
+[logical2](gemini-logical.md#compare-the-two-local-compilers).
 The [FlaggedSteane7 subclass](../../src/bloqade/gemini/physical/qec/flagged_steane.py)
-keeps those gates and adds a nontransversal S with two verified cat states
+replaces S with a nontransversal gate using two verified cat states
 and two rounds of Z-syndrome extraction. Its `s_detectors` checks the
 ancillas for one call. The data checks come from `Steane7`.
 The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each
