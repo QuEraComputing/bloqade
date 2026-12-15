@@ -66,12 +66,11 @@ def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
     return rows
 
 
-def _radians(angle: ir.SSAValue) -> float:
-    """Convert a folded SQuIN angle in turns to a kernel argument in radians."""
+def _turns(angle: ir.SSAValue) -> float:
     turns = constant_float(angle)
     if turns is None:
         raise ValueError("Initial rotation angles must be constant")
-    return tau * turns
+    return turns
 
 
 def _preparations(block: ir.Block, allocations: list[qubit.New]):
@@ -80,7 +79,7 @@ def _preparations(block: ir.Block, allocations: list[qubit.New]):
     used = set()
     for stmt in list(block.stmts):
         if isinstance(stmt, gate.U3):
-            state = (_radians(stmt.theta), _radians(stmt.phi), _radians(stmt.lam))
+            state = (_turns(stmt.theta), _turns(stmt.phi), _turns(stmt.lam))
             for q in _register(stmt.qubits):
                 if q in used:
                     raise ValueError(
@@ -97,12 +96,22 @@ def _preparations(block: ir.Block, allocations: list[qubit.New]):
     return [angles.get(node.result, (0.0, 0.0, 0.0)) for node in allocations]
 
 
+@dataclass(frozen=True)
+class DeferredInitialization:
+    """One U3 triple in turns per pinned block, in allocation order."""
+
+    angles: list[tuple[float, float, float]]
+    blocks: tuple[tuple[LocationAddress, ...], ...]
+
+
 @dataclass
 class _RewriteLogicalQubits(RewriteRule):
     """Pin all data blocks before the first gate, even for interleaved allocations."""
 
     code: Microarchitecture
     layout: tuple[_Locations, ...]
+    defer_initialization: bool
+    initialization: DeferredInitialization | None = None
 
     def rewrite_Block(self, node: ir.Block) -> RewriteResult:
         allocations = [s for s in node.stmts if isinstance(s, qubit.New)]
@@ -116,7 +125,8 @@ class _RewriteLogicalQubits(RewriteRule):
             return stmt.results[0]
 
         rows = []
-        for sites in self.layout[: len(allocations)]:
+        blocks = self.layout[: len(allocations)]
+        for sites in blocks:
             row = emit(py.Constant(sites))
             rows.append(emit(func.Invoke((row,), callee=_pin_block)))
         if self.code.initialize_broadcast is None:
@@ -124,12 +134,19 @@ class _RewriteLogicalQubits(RewriteRule):
                 emit(func.Invoke((row,), callee=self.code.initialize))
         else:
             angles = _preparations(node, allocations)
-            args = [
-                emit(py.Constant(ilist.IList(values, elem=types.Float)))
-                for values in zip(*angles)
-            ]
-            args.append(emit(ilist.New(rows)))
-            emit(func.Invoke(tuple(args), callee=self.code.initialize_broadcast))
+            if self.defer_initialization:
+                self.initialization = DeferredInitialization(
+                    angles, tuple(map(tuple, blocks))
+                )
+            else:
+                args = []
+                for values in zip(*angles):
+                    radians = ilist.IList(
+                        tuple(tau * v for v in values), elem=types.Float
+                    )
+                    args.append(emit(py.Constant(radians)))
+                args.append(emit(ilist.New(rows)))
+                emit(func.Invoke(tuple(args), callee=self.code.initialize_broadcast))
         for allocation, row in zip(allocations, rows, strict=True):
             allocation.result.replace_by(row)
             allocation.delete()
@@ -316,12 +333,17 @@ class LowerToPhysical:
             ]
         ).validate(mt).raise_if_invalid()
 
-        return self._expand(mt, readout=readout or self.code.default_post_processing)
+        self._expand(mt, readout=readout or self.code.default_post_processing)
+        return mt
 
     def _expand(
-        self, mt: ir.Method, *, readout: Readout | ir.Method | None
-    ) -> ir.Method:
-        """Expand a validated flat circuit in place.
+        self,
+        mt: ir.Method,
+        *,
+        readout: Readout | ir.Method | None,
+        for_move: bool = False,
+    ) -> DeferredInitialization | None:
+        """Expand a validated flat circuit in place and return any native preparation.
 
         A frontend that already supplies grouped physical readout and
         classical post-processing passes `readout=None`.
@@ -335,8 +357,13 @@ class LowerToPhysical:
 
         mt.dialects = physical.kernel
         records: _Records = {}
+        qubits = _RewriteLogicalQubits(
+            self.code,
+            _location_rows(self.code),
+            defer_initialization=for_move and self.code.native_initialization,
+        )
         rules: list[RewriteRule] = [
-            _RewriteLogicalQubits(self.code, _location_rows(self.code)),
+            qubits,
             _RewriteLogicalGate(self.code, records),
         ]
         if readout is not None:
@@ -345,4 +372,4 @@ class LowerToPhysical:
         rewrite.Walk(rewrite.Chain(rules)).rewrite(mt.code)
         assert physical.kernel.run_pass is not None
         physical.kernel.run_pass(mt, aggressive_unroll=True)
-        return mt
+        return qubits.initialization

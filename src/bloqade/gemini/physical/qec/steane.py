@@ -69,3 +69,11 @@ class Steane7(Microarchitecture):
     def initialize_broadcast(self) -> ir.Method | None:
         """Use the parallel encoder unless a subclass replaces initialization."""
         return steane7_initialize_broadcast if self.initialize is _initialize else None
+
+
+class GeminiSteane7(Steane7):
+    """Use Gemini's native Steane preparation at the start of the MOVE program."""
+
+    native_initialization = True
+    # Gemini expands logical site 0 to physical sites 0 through 6 in code order.
+    locations = tuple(tuple(sorted(row)) for row in Steane7.locations)

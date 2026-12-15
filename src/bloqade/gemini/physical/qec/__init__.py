@@ -2,7 +2,7 @@
 
 from . import helpers as helpers
 from .shor import Shor9 as Shor9
-from .steane import Steane7 as Steane7
+from .steane import Steane7 as Steane7, GeminiSteane7 as GeminiSteane7
 from .lowering import LowerToPhysical as LowerToPhysical
 from .five_qubit import FiveQubit as FiveQubit
 from .four_qubit import FourQubit as FourQubit
@@ -17,6 +17,7 @@ __all__ = [
     "FiveQubit",
     "FlaggedSteane7",
     "FourQubit",
+    "GeminiSteane7",
     "LowerToPhysical",
     "Microarchitecture",
     "Readout",

@@ -34,7 +34,8 @@ def lower(kernel: ir.Method[[], T]) -> ir.Method[[], T]:
             raise NotImplementedError("logical2 does not support STAR rotations")
         if isinstance(stmt, TerminalLogicalMeasurement):
             stmt.replace_by(func.Invoke((stmt.qubits,), callee=qec.terminal_measure))
-    return qec.LowerToPhysical(qec.Steane7())._expand(mt, readout=None)
+    qec.LowerToPhysical(qec.Steane7())._expand(mt, readout=None)
+    return mt
 
 
 @dataclass
