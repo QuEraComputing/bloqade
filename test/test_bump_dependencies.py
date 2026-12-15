@@ -60,6 +60,22 @@ def test_no_change_is_idempotent():
     assert not minor
 
 
+def test_project_dependencies_only_check_sdk_pins():
+    original = (SCRIPT.parents[2] / "pyproject.toml").read_text()
+    checked = set()
+
+    def fetch(name):
+        checked.add(name)
+        return {}
+
+    updated, changes, minor = updater.update_text(original, fetch)
+    assert {"bloqade-lanes", "bloqade-decoders", "kirin-toolchain"} <= checked
+    assert checked.isdisjoint({"numpy", "scipy", "rustworkx", "typing-extensions"})
+    assert updated == original
+    assert not changes
+    assert not minor
+
+
 def test_unsupported_constraint_fails_loudly():
     original = project("bloqade-analog>=0.16.3")
     try:

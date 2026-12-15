@@ -1,7 +1,7 @@
-"""Bump the minimum compatible versions of direct PyPI dependencies.
+"""Bump direct PyPI dependencies pinned with ~=.
 
-Only three-component stable releases are considered. Major releases and direct
-Git dependencies are intentionally left for manual review.
+Only three-component stable releases are considered. Leave external minimum
+versions, major releases and direct Git dependencies for manual review.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import tomllib
 PIN = re.compile(
     r"^(?P<name>[A-Za-z0-9_.-]+)(?:\[[^]]+\])?~=(?P<version>\d+\.\d+\.\d+)$"
 )
+MINIMUM = re.compile(r"[A-Za-z0-9_.-]+>=\d+\.\d+(?:\.\d+)?")
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 PROJECT_VERSION = re.compile(
     r'(?m)^(version\s*=\s*")(?P<version>\d+\.\d+\.\d+[^"\n]*)(")$'
@@ -64,6 +65,11 @@ def update_text(
     for requirement in project["dependencies"]:
         if " @ git+" in requirement:
             print(f"Skipping Git-source dependency: {requirement}")
+            continue
+        if MINIMUM.fullmatch(requirement) and not requirement.startswith(
+            ("bloqade-", "kirin-toolchain")
+        ):
+            print(f"Leaving external minimum unchanged: {requirement}")
             continue
         match = PIN.fullmatch(requirement)
         if not match:
