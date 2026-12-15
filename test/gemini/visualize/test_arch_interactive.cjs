@@ -180,6 +180,40 @@ test('step buttons follow clicks, playback and keyboard navigation', () => {
   assert.equal(previous.disabled, false);
 });
 
+test('left and right step once when a navigation button has keyboard focus', () => {
+  const f = fixture(false, {
+    frameNames: ['step-0', 'step-1', 'step-2'], hasSlider: true, activeStep: 1
+  });
+  const [previous, next] = f.stepButtons;
+  const right = keyEvent('ArrowRight', next);
+  f.keydown(right);
+  assert.equal(right.prevented, true);
+  assert.equal(f.plot.layout.sliders[0].active, 2);
+  assert.equal(next.disabled, true);
+  assert.equal(f.plot.focused, true);
+
+  const left = keyEvent('ArrowLeft', previous);
+  f.keydown(left);
+  assert.equal(left.prevented, true);
+  assert.equal(f.plot.layout.sliders[0].active, 1);
+  assert.equal(next.disabled, false);
+  assert.deepEqual(f.animateCalls.map((call) => plain(call.frames)),
+    [['step-2'], ['step-1']]);
+});
+
+test('horizontal arrow keys leave browser shortcuts alone', () => {
+  const f = fixture(false, {
+    frameNames: ['step-0', 'step-1'], hasSlider: true
+  });
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+    const event = keyEvent('ArrowRight', f.plot);
+    event[modifier] = true;
+    f.keydown(event);
+    assert.equal(event.prevented, false);
+  }
+  assert.equal(f.animateCalls.length, 0);
+});
+
 test('debugger arrow keys navigate every previous and next mapping', () => {
   const f = fixture(false, {
     frameNames: ['step-0', 'step-1', 'step-2'], hasSlider: true, activeStep: 1

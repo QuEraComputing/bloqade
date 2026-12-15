@@ -1004,7 +1004,10 @@
       plot.focus({preventScroll: true});
     });
     plot.addEventListener('keydown', function (event) {
-      if (event.target !== plot) return;
+      const onStepButton = event.target === previousStepButton ||
+        event.target === nextStepButton;
+      if (event.target !== plot && !onStepButton) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const stepDelta = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
         ? -1
         : event.key === 'ArrowRight' || event.key === 'ArrowDown'
@@ -1013,6 +1016,8 @@
       if (stepDelta === 0) return;
 
       event.preventDefault();
+      // At an endpoint the focused button may disable itself during the jump.
+      if (onStepButton) plot.focus({preventScroll: true});
       const nextStep = Math.min(
         Math.max(currentDebuggerStep + stepDelta, 0),
         debuggerFrameNames.length - 1

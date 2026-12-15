@@ -924,10 +924,11 @@ def plotly_debugger(
     Args:
         mt: Compiled physical move program to visualize.
         arch_spec: Architecture used to compile ``mt``.
-        interactive: Include a step slider. For multiple steps, click the
-            arrows beside the slider or use the arrow keys with the plot
-            focused to advance or rewind one step. Play and Pause control
-            playback. When false, the figure automatically plays all steps.
+        interactive: Include a step slider. For multiple steps, use the
+            buttons or press Left to go back one step and Right to advance.
+            The standalone browser opens with the plot focused. In a notebook,
+            click the plot first. Play and Pause control playback. When false,
+            the figure automatically plays all steps.
         pause_time: Seconds between steps during playback.
         atom_marker: Matplotlib-style marker name for atoms (for example,
             ``"o"`` or ``"s"``), or a Plotly marker symbol.

@@ -192,8 +192,19 @@ class _InteractiveArchFigureMixin:
     @staticmethod
     def _interactive_post_scripts(
         post_script: str | Sequence[str] | None,
+        *,
+        full_html: bool = False,
     ) -> list[str]:
         scripts = [_arch_interactive_script()]
+        if full_html:
+            # Only the interactive debugger opts into keyboard focus. Leave
+            # notebook cells, embedded frames and already focused controls alone.
+            scripts.append("""
+                if (window === window.top && document.activeElement === document.body) {
+                    const plot = document.getElementById('{plot_id}');
+                    if (plot.tabIndex === 0) plot.focus({preventScroll: true});
+                }
+                """)
         if isinstance(post_script, str):
             scripts.append(post_script)
         elif post_script is not None:
@@ -220,7 +231,9 @@ class _InteractiveArchFigureMixin:
         is embedded by default; ``include_plotlyjs="cdn"`` explicitly opts
         into loading a versioned bundle over the network.
         """
-        scripts = self._interactive_post_scripts(post_script)
+        scripts = self._interactive_post_scripts(
+            post_script, full_html=kwargs.get("full_html", True)
+        )
         config = self._interactive_config(kwargs.pop("config", None))
         return cast(
             str,
@@ -250,7 +263,9 @@ class _InteractiveArchFigureMixin:
         write_html(
             self,
             *args,
-            post_script=self._interactive_post_scripts(post_script),
+            post_script=self._interactive_post_scripts(
+                post_script, full_html=kwargs.get("full_html", True)
+            ),
             config=self._interactive_config(kwargs.pop("config", None)),
             **kwargs,
         )
