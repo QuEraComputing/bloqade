@@ -16,8 +16,10 @@ working around a lanes-to-Gemini cycle is not acceptable.
 
 `logical2` is internal. Document it only in agent docs until `logical` is
 deprecated. It adapts logical source and grouped readout for local comparison.
-Keep encoding and gate definitions in `physical.qec.Steane7`. Use the
-physical simulator for scheduling, routing, noise and sampling.
+Keep the reference encoder and gate definitions in `physical.qec.Steane7`.
+`GeminiSteane7` defers initialization until after the physical pipeline
+routes the circuit. Use the physical simulator task for sampling and
+`MoveToSquinLogical` to expand native initialization for simulation.
 
 Lanes owns and registers the shared compiler method tables, including validation,
 qubit-address analysis, Steane type inference, and measurement analysis. Compiler
