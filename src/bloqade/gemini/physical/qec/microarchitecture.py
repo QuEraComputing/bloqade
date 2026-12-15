@@ -100,6 +100,9 @@ class Microarchitecture(ABC):
       the individual calls to `initialize`. It encodes all data registers
       together in allocation order. Each angle list contains one U3 angle
       in radians per register. Qubits without a preparation get zero angles.
+    * Set `native_initialization` to defer the broadcast to a native MOVE
+      initializer when compiling for Gemini. Standalone physical SQuIN
+      kernels still use the reference encoder.
     * A gate takes one or two data registers, with the control first for
       controlled gates. Use the SQuIN gate name, including the `_adj` suffix.
     * Kernels that apply only SQuIN gates to whole registers can run
@@ -162,6 +165,7 @@ class Microarchitecture(ABC):
     uses them only when explicitly passed as `readout=`.
     """
 
+    native_initialization: ClassVar[bool] = False
     locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
     x: ir.Method | None = None
     h: ir.Method | None = None

@@ -31,27 +31,38 @@ Bell kernel locally, see [Simulation and device emulation](simulation.md).
 
 ## Compare the two local compilers
 
-Use the internal `logical2` simulator to compare supported logical kernels. It
-uses `physical.qec.Steane7` and returns a physical simulation task. Inspect
-the expanded kernel with `logical2.lower(bell)` or the routed program with
-`task.visualize()`.
+The internal `logical2` simulator runs the same logical source with either
+Steane initializer. Both use the physical pipeline with sequential scheduling,
+cascade routing and palindrome moves. They share the encoded gates and readout.
 
 ```python
 from bloqade.gemini import logical2
+from bloqade.gemini.physical import qec
 
-for api in (logical, logical2):
-    task = api.GeminiLogicalSimulator().task(bell)
+routed = logical2.GeminiLogicalSimulator()  # code=qec.Steane7()
+native = logical2.GeminiLogicalSimulator(code=qec.GeminiSteane7())
+for simulator in (logical.GeminiLogicalSimulator(), routed, native):
+    task = simulator.task(bell)
     result = task.run(shots=32, with_noise=False)
     assert all(left == right for left, right in result.observables)
-    print(api.__name__, task.move_depth, task.cz_pulse_count)
+    print(task.move_depth, task.cz_pulse_count)
 ```
 
-`logical2` encodes all blocks together in three CZ layers. It preserves
-transversal broadcasts and uses the physical simulator's sequential pass
-with cascade routing. Its move depth and CZ count include the encoder.
-The original `logical` task counts only the circuit after preparation. It
-models six movement steps inside initialization, which can give a different
-noise estimate from routing each physical move.
+`Steane7` routes the reference SQuIN encoder for all blocks in three CZ
+layers. Its move depth and CZ count include preparation. Inspect the
+standalone SQuIN encoder and circuit with `logical2.lower(bell)`.
+
+`GeminiSteane7` uses the same words with sites 0 through 6 in Gemini's
+native order. It inserts one batched initialization after `move.Fill`.
+As in `logical`, move depth and CZ count exclude the native encoder.
+The default logical noise model supplies both the clean encoder and the
+noisy encoder, which models six movement steps during initialization.
+
+Inspect `native.task(bell).physical_move_kernel` for the simulation program
+with `move.PhysicalInitialize`. To generate hardware MOVE with a single
+`move.LogicalInitialize`, call
+`logical2.lower_to_move(bell, code=qec.GeminiSteane7())`.
+This returns the program without submitting it.
 
 Use `logical` for pinned logical allocations, STAR rotations, logical
 visualization, device emulation, experiments and hardware submission.
