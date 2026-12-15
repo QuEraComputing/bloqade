@@ -26,7 +26,7 @@ function fixture(occupied, debuggerOptions = {}) {
       this.offsetHeight = 40;
     }
     setAttribute(name, value) { this.attributes[name] = value; }
-    addEventListener() {}
+    addEventListener(name, handler) { this[name] = handler; }
     appendChild(child) { this.children.push(child); }
     remove() { this.isConnected = false; }
   }
@@ -63,6 +63,9 @@ function fixture(occupied, debuggerOptions = {}) {
   plot.querySelector = (selector) => {
     if (selector === '[data-arch-visualizer-path-overlays]') return overlay;
     if (selector === '.hoverlayer') return hover;
+    if (selector === '.slider-rail-rect' && hasSlider) {
+      return {getBoundingClientRect: () => ({left: 110, right: 490, top: 340, height: 5})};
+    }
     // Bus panel construction is unrelated to the hover event under test.
     if (selector === '[data-arch-visualizer-bus-selectors]') return new Element();
     return null;
@@ -106,6 +109,7 @@ function fixture(occupied, debuggerOptions = {}) {
     leave: () => domEvents.mouseleave.forEach((handler) => handler()),
     click: (target) => domEvents.click.forEach((handler) => handler({target})),
     keydown: (event) => domEvents.keydown.forEach((handler) => handler(event)),
+    stepButtons: plot.children.filter((child) => 'aria-label' in child.attributes),
     lanes: () => overlay.children.filter((element) =>
       element.isConnected && 'data-arch-visualizer-site-lane' in element.attributes
     )
@@ -146,6 +150,34 @@ test('clicking a nested bus control does not take its keyboard focus', () => {
   f.click({closest: (selector) => selector.includes('input') ? {} : null});
 
   assert.equal(f.plot.focused, undefined);
+});
+
+test('step buttons follow clicks, playback and keyboard navigation', () => {
+  const f = fixture(false, {
+    frameNames: ['step-0', 'step-1', 'step-2'], hasSlider: true, activeStep: 1
+  });
+  const [previous, next] = f.stepButtons;
+  assert.ok(parseFloat(previous.style.left) < 110);
+  assert.ok(parseFloat(next.style.left) > 490);
+  assert.equal(previous.attributes['aria-label'], 'Previous step');
+  assert.equal(next.attributes['aria-label'], 'Next step');
+  assert.equal(previous.disabled, false);
+  assert.equal(next.disabled, false);
+
+  next.click();
+  assert.deepEqual(plain(f.animateCalls.at(-1).frames), ['step-2']);
+  assert.equal(f.plot.layout.sliders[0].active, 2);
+  assert.equal(next.disabled, true);
+
+  previous.click();
+  assert.deepEqual(plain(f.animateCalls.at(-1).frames), ['step-1']);
+  assert.equal(f.plot.layout.sliders[0].active, 1);
+  assert.equal(next.disabled, false);
+
+  f.emit('plotly_animatingframe', {name: 'step-0'});
+  assert.equal(previous.disabled, true);
+  f.keydown(keyEvent('ArrowRight', f.plot));
+  assert.equal(previous.disabled, false);
 });
 
 test('debugger arrow keys navigate every previous and next mapping', () => {
@@ -225,6 +257,7 @@ test('single-frame and autoplay debuggers remain unfocusable and inactive', () =
   for (const f of [singleFrame, autoplay]) {
     assert.equal(f.plot.attributes.tabindex, undefined);
     assert.equal(f.domEvents.keydown, undefined);
+    assert.equal(f.stepButtons.length, 0);
   }
 });
 

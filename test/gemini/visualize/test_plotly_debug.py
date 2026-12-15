@@ -363,6 +363,9 @@ def test_shorter_route_frames_hide_preceding_arrows(
     assert all(trace.visible is True for trace in moved_route_traces)
     assert all(trace.visible is False for trace in stationary_route_traces)
     assert all(list(trace.x) == [] for trace in stationary_route_traces)
+    slider = figure.layout.sliders[0]
+    assert slider.pad.l == slider.pad.r == 42
+    assert slider.transition.duration == 0
     playback_menu = figure.layout.updatemenus[-1]
     assert [button.label for button in playback_menu.buttons] == [
         "Play steps",
