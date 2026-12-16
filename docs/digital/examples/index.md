@@ -115,4 +115,10 @@ Gemini Logical examples focus on logical-kernel workflows built on top of `bloqa
 
     Compile and simulate a Gemini Logical kernel, inspect the generated circuits, and analyze detectors, observables, correction, and post-selection.
 
+-   [Postselection experiment](gemini_logical/postselection_experiment.py)
+
+    ---
+
+    Use `PostSelectionExperiment` to measure how magic-state fidelity changes with the fraction of shots you keep.
+
 </div>
