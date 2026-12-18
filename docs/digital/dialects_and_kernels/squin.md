@@ -41,7 +41,7 @@ The resulting IR looks like this:
 
 As you can see, calls such as `squin.h(q[0])` are lowered as `func.invoke` statements, i.e. to function calls into the standard library of SQUIN.
 
-For a complete list of all available gates, please see the [API reference](../../../reference/bloqade-circuit/src/bloqade/squin/stdlib/simple/gate/).
+For a complete list of all available gates, please see the [API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/stdlib/simple/gate/).
 
 
 ## Using control flow
@@ -124,7 +124,7 @@ dpl = squin.noise.depolarize(p=0.1)
 squin.qubit.apply(dpl, q[0])
 ```
 
-A full list of available noise channels can be found in the [API reference](../../../reference/bloqade-circuit/src/bloqade/squin/stdlib/simple/noise/).
+A full list of available noise channels can be found in the [API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/stdlib/simple/noise/).
 
 
 ## Parallelizing gate applications
@@ -151,10 +151,10 @@ def parallel():
 
 Note that noise can also be parallelized, e.g. by calling `squin.broadcast.depolarize(0.1, q)`.
 
-See the [API reference for broadcast](../../../reference/bloqade-circuit/src/bloqade/squin/stdlib/broadcast) for all the available functionality.
+See the [API reference for broadcast](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/stdlib/broadcast/) for all the available functionality.
 Note that it will be precisely the same functions as for the standard gate application, but applied to lists of qubits rather than single ones.
 
 ## See also
-* [Tutorial: Circuits with Bloqade](../../tutorials/circuits_with_bloqade/)
-* [SQUIN API reference](../../../reference/bloqade-circuit/src/bloqade/squin/)
-* [Examples & Tutorials](../../examples/)
+* [Tutorial: Circuits with Bloqade](https://bloqade.quera.com/docs/program/tutorials/circuits-with-bloqade/)
+* [SQUIN API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/)
+* [Examples & Tutorials](https://bloqade.quera.com/docs/program/tutorials/)

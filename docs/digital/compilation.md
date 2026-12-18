@@ -13,7 +13,7 @@ The compilation process is divided into several stages:
 ### Progressive compilation
 
 As well as writing circuit executions, you can also progressively transform and compile that circuit.
-While it is possible to write your own compiler passes and optimizations - for that, please refer to the [`kirin`](https://queracomputing.github.io/kirin/latest/) documentation - `bloqade-circuit` also offers a number of different, pre-defined optimizations.
+While it is possible to write your own compiler passes and optimizations - for that, please refer to the [`kirin`](https://bloqade.quera.com/tools/kirin/) documentation - `bloqade-circuit` also offers a number of different, pre-defined optimizations.
 
 !!! warning
     Compiler and optimization passes are currently under development.
@@ -23,7 +23,7 @@ While it is possible to write your own compiler passes and optimizations - for t
 
 ## Dialect groups
 
-Bloqade provides a set of [dialects](../dialects_and_kernels/) for QASM2 and our custom extensions to model parallel gates in neutral atom architectures. The basic QASM2 functionality can be enabled via
+Bloqade provides a set of [dialects](https://bloqade.quera.com/docs/program/domain-specific-languages/) for QASM2 and our custom extensions to model parallel gates in neutral atom architectures. The basic QASM2 functionality can be enabled via
 
 ```bash
 pip install bloqade[qasm2]
@@ -46,7 +46,7 @@ extended = structural_no_opt.union(
  )
 ```
 
-where `structural_no_opt` is the base dialect group (defined in [`kirn`](https://queracomputing.github.io/kirin/latest/)) that provides the basic control flow, common Python expressions (but not all), then:
+where `structural_no_opt` is the base dialect group (defined in [`kirin`](https://bloqade.quera.com/tools/kirin/)) that provides the basic control flow, common Python expressions (but not all), then:
 
 - `core` provides the core QASM2 operations such as register allocation, measurement and reset.
 - `uop` provides the unary operations, such as standard Pauli gates, rotation gates, etc.

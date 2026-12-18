@@ -1,6 +1,6 @@
 # The Bloqade package
 
-The `bloqade` distribution ships the [Gemini SDK](gemini/) in the shared
+The `bloqade` distribution ships the [Gemini SDK](https://bloqade.quera.com/docs/compile/gemini/) in the shared
 `bloqade` Python namespace. The logical and physical kernel APIs, devices,
 simulator interfaces, and decoding workflows live here. Import the SDK with
 `from bloqade import gemini`.
@@ -28,4 +28,5 @@ The other direct dependencies are `kirin-toolchain`, `numpy`, `scipy`,
 The `bloqade` distribution offers `cudaq`, `sim`, `decoding`, `atom-vis`,
 `circ-opt`, and `pyqrack-accel`. For example, install the additional decoding
 solvers with `pip install 'bloqade[decoding]'`. See the
-[installation guide](../../docs/install.md) for the other options.
+[installation guide](https://bloqade.quera.com/docs/start/installation/) and the
+[complete list of extras](../../docs/install.md#optional-extras).

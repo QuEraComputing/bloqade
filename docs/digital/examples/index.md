@@ -1,20 +1,20 @@
 # Tutorials on digital circuits
 
 In this section you will find a number of tutorials and examples that show how you can use the digital bloqade subpackage, `bloqade-circuit`, in order to write quantum programs.
-The examples are split into sub-sections featuring the different [dialects](./dialects_and_kernels) and submodules.
+The examples are split into sub-sections featuring the different [dialects](https://bloqade.quera.com/docs/program/domain-specific-languages/) and submodules.
 
 ## General tutorials
 
 <div class="grid cards style=font-size:1px;" markdown>
 
--   [Circuits with Bloqade](../tutorials/circuits_with_bloqade/)
+-   [Circuits with Bloqade](https://bloqade.quera.com/docs/program/tutorials/circuits-with-bloqade/)
 
     ---
 
     Learn how to use `bloqade-circuit` to write your quantum programs.
 
 
--   [Automatic Parallelism](../tutorials/auto_parallelism/)
+-   [Automatic Parallelism](https://bloqade.quera.com/docs/program/tutorials/parallelism-of-static-circuits/)
 
     ---
 
@@ -29,14 +29,14 @@ Squin is bloqade-circuits central dialect used to build circuits and run them on
 
 <div class="grid cards style=font-size:1px;" markdown>
 
--   [Deutsch-Jozsa Algorithm](../examples/squin/deutsch_squin/)
+-   [Deutsch-Jozsa Algorithm](https://bloqade.quera.com/docs/program/tutorials/deutsch-jozsa/)
 
     ---
 
     See how you can implement the fundamental Deutsch-Jozsa algorithm with a Squin kernel function.
 
 
--   [GHZ state preparation and noise](../examples/squin/ghz/)
+-   [GHZ state preparation and noise](https://bloqade.quera.com/docs/program/tutorials/ghz-state-preparation-with-squin/)
 
     ---
 
@@ -52,7 +52,7 @@ While bloqade-circuit provides a number of different dialects (eDSLs), it may al
 
 <div class="grid cards style=font-size:1px;" markdown>
 
--   [Heuristic noise models applied to GHZ state preparation](../examples/interop/noisy_ghz/)
+-   [Heuristic noise models applied to GHZ state preparation](https://bloqade.quera.com/docs/program/noise-addition/noisy-ghz/)
 
     ---
 
@@ -75,26 +75,26 @@ You can also write your quantum programs using the QASM2 dialect directly in blo
 
 <div class="grid cards style=font-size:1px;" markdown>
 
--   [Quantum Fourier Transform](../examples/qasm2/qft/)
+-   [Quantum Fourier Transform](https://bloqade.quera.com/docs/program/tutorials/quantum-fourier-transform/)
 
     ---
 
     An example showing how to implement the well-known Quantum Fourier Transform (QFT).
 
--   [GHZ Preparation and Parallelism](../examples/qasm2/ghz/)
+-   [GHZ Preparation and Parallelism](https://bloqade.quera.com/docs/program/tutorials/ghz-state-preparation-with-parallelism/)
 
     ---
 
     Learn how to use parallelism to reduce the circuit (execution) depth.
 
--   [Pauli Exponentiation for Quantum Simulation](../examples/qasm2/pauli_exponentiation/)
+-   [Pauli Exponentiation for Quantum Simulation](https://bloqade.quera.com/docs/program/tutorials/pauli-exponentiation/)
 
     ---
 
     Simulating Hamiltonian dynamics by exponentiating Pauli operators.
 
 
--   [Repeat until success with STAR gadget](../examples/qasm2/repeat_until_success/)
+-   [Repeat until success with STAR gadget](https://bloqade.quera.com/docs/program/tutorials/repeat-until-success/)
 
     ---
 
@@ -109,13 +109,13 @@ Gemini Logical examples focus on logical-kernel workflows built on top of `bloqa
 
 <div class="grid cards style=font-size:1px;" markdown>
 
--   [Simulator Device Demonstration](../examples/gemini_logical/simulator_device_demo/)
+-   [Simulator Device Demonstration](https://bloqade.quera.com/docs/run/tutorials/gemini-logical-simulator/)
 
     ---
 
     Compile and simulate a Gemini Logical kernel, inspect the generated circuits, and analyze detectors, observables, correction, and post-selection.
 
--   [Postselection experiment](gemini_logical/postselection_experiment.py)
+-   [Postselection experiment](https://bloqade.quera.com/docs/run/tutorials/msd-postselection-experiment/)
 
     ---
 
