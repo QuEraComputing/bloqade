@@ -24,6 +24,8 @@
     : 0;
   // A jump updates the slider directly; its matching frame event is redundant.
   let pendingDebuggerJump = null;
+  let previousStepButton = null;
+  let nextStepButton = null;
   let currentPathStyle =
     (plot.layout.meta || {}).archVisualizerPathStyle || 'exact';
   let highlightPath = null;
@@ -554,10 +556,54 @@
     return Boolean(trace && trace.xaxis && trace.xaxis !== 'x');
   }
 
+  function setCurrentDebuggerStep(index) {
+    currentDebuggerStep = index;
+    if (!interactiveDebugger) return;
+    previousStepButton.disabled = index === 0;
+    nextStepButton.disabled = index === debuggerFrameNames.length - 1;
+    for (const button of [previousStepButton, nextStepButton]) {
+      button.style.opacity = button.disabled ? '0.4' : '1';
+      button.style.cursor = button.disabled ? 'default' : 'pointer';
+    }
+  }
+
+  function stepButton(arrow, label, delta) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = arrow;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    Object.assign(button.style, {
+      position: 'absolute', width: '32px', height: '32px', padding: '0',
+      fontSize: '20px', color: plot.layout.font.color,
+      background: plot.layout.paper_bgcolor,
+      border: '1px solid rgba(100, 116, 139, 0.45)', borderRadius: '4px',
+      transform: 'translate(-50%, -50%)'
+    });
+    button.addEventListener('click', function () {
+      jumpToDebuggerStep(currentDebuggerStep + delta);
+      plot.focus({preventScroll: true});
+    });
+    plot.appendChild(button);
+    return button;
+  }
+
+  function positionStepButtons() {
+    // Plotly can replace the slider rail when resizing or animating.
+    const rail = plot.querySelector('.slider-rail-rect');
+    if (!rail) return;
+    const bounds = rail.getBoundingClientRect();
+    const origin = plot.getBoundingClientRect();
+    const top = (bounds.top + bounds.height / 2 - origin.top) + 'px';
+    previousStepButton.style.top = nextStepButton.style.top = top;
+    previousStepButton.style.left = (bounds.left - origin.left - 30) + 'px';
+    nextStepButton.style.left = (bounds.right - origin.left + 30) + 'px';
+  }
+
   function jumpToDebuggerStep(stepIndex) {
     const frameName = debuggerFrameNames[stepIndex];
     if (frameName === undefined) return;
-    currentDebuggerStep = stepIndex;
+    setCurrentDebuggerStep(stepIndex);
     pendingDebuggerJump = frameName;
     setDebuggerSlider(stepIndex);
     // Plotly rejects the previous animation's promise when a new immediate
@@ -923,7 +969,7 @@
       const frameName = event.name || (event.frame && event.frame.name);
       const frameIndex = debuggerFrameNames.indexOf(frameName);
       if (frameIndex >= 0) {
-        currentDebuggerStep = frameIndex;
+        setCurrentDebuggerStep(frameIndex);
         if (frameName !== pendingDebuggerJump) {
           setDebuggerSlider(frameIndex, true);
         }
@@ -943,6 +989,11 @@
   }
 
   if (interactiveDebugger) {
+    previousStepButton = stepButton('←', 'Previous step', -1);
+    nextStepButton = stepButton('→', 'Next step', 1);
+    setCurrentDebuggerStep(currentDebuggerStep);
+    positionStepButtons();
+    plot.on('plotly_afterplot', positionStepButtons);
     plot.setAttribute('tabindex', '0');
     plot.addEventListener('click', function (event) {
       const target = event.target;
@@ -953,7 +1004,10 @@
       plot.focus({preventScroll: true});
     });
     plot.addEventListener('keydown', function (event) {
-      if (event.target !== plot) return;
+      const onStepButton = event.target === previousStepButton ||
+        event.target === nextStepButton;
+      if (event.target !== plot && !onStepButton) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const stepDelta = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
         ? -1
         : event.key === 'ArrowRight' || event.key === 'ArrowDown'
@@ -962,6 +1016,8 @@
       if (stepDelta === 0) return;
 
       event.preventDefault();
+      // At an endpoint the focused button may disable itself during the jump.
+      if (onStepButton) plot.focus({preventScroll: true});
       const nextStep = Math.min(
         Math.max(currentDebuggerStep + stepDelta, 0),
         debuggerFrameNames.length - 1

@@ -716,7 +716,10 @@ def build_plotly_debugger_figure(
             {
                 "active": 0,
                 "currentvalue": {"prefix": "Step: "},
-                "pad": {"t": 45},
+                # Keep the thumb in sync with immediate frame jumps.
+                "transition": {"duration": 0},
+                # Leave room for the HTML step buttons at the ends of the rail.
+                "pad": {"t": 45, "l": 42, "r": 42} if len(frames) > 1 else {"t": 45},
                 "steps": [
                     _slider_step([frame.name], str(index + 1))
                     for index, frame in enumerate(frames)
@@ -921,8 +924,11 @@ def plotly_debugger(
     Args:
         mt: Compiled physical move program to visualize.
         arch_spec: Architecture used to compile ``mt``.
-        interactive: Include the step slider and play/pause controls. When
-            false, displaying the figure automatically plays all steps.
+        interactive: Include a step slider. For multiple steps, use the
+            buttons or press Left to go back one step and Right to advance.
+            The standalone browser opens with the plot focused. In a notebook,
+            click the plot first. Play and Pause control playback. When false,
+            the figure automatically plays all steps.
         pause_time: Seconds between steps during playback.
         atom_marker: Matplotlib-style marker name for atoms (for example,
             ``"o"`` or ``"s"``), or a Plotly marker symbol.

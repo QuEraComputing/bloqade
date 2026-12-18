@@ -334,6 +334,32 @@ def test_move_path_hover_shows_source_and_destination(
     assert atom_trace.marker.symbol == "square"
 
 
+def test_only_standalone_debugger_html_requests_initial_focus(
+    plotly, monkeypatch, small_arch_spec: ArchSpec, tmp_path
+) -> None:
+    state, _ = _state_at(small_arch_spec, moved=False)
+    steps = [DebugStep(move.Load(), state, f"Step {i}") for i in (1, 2)]
+    monkeypatch.setattr(plotly_debug, "collect_debug_steps", lambda *_args: steps)
+    figure = plotly_debug.build_plotly_debugger_figure(
+        MagicMock(),
+        small_arch_spec,
+        interactive=True,
+        pause_time=1.0,
+        atom_marker="o",
+        theme="light",
+        height=600,
+    )
+
+    focus_guard = "document.activeElement === document.body"
+    for full_html in (True, False):
+        options = {"full_html": full_html, "include_plotlyjs": False}
+        html = figure.to_html(**options)
+        assert (focus_guard in html) == full_html
+        output = tmp_path / "debugger.html"
+        figure.write_html(output, **options)
+        assert (focus_guard in output.read_text(encoding="utf-8")) == full_html
+
+
 def test_shorter_route_frames_hide_preceding_arrows(
     plotly, monkeypatch, small_arch_spec: ArchSpec
 ) -> None:
@@ -363,6 +389,9 @@ def test_shorter_route_frames_hide_preceding_arrows(
     assert all(trace.visible is True for trace in moved_route_traces)
     assert all(trace.visible is False for trace in stationary_route_traces)
     assert all(list(trace.x) == [] for trace in stationary_route_traces)
+    slider = figure.layout.sliders[0]
+    assert slider.pad.l == slider.pad.r == 42
+    assert slider.transition.duration == 0
     playback_menu = figure.layout.updatemenus[-1]
     assert [button.label for button in playback_menu.buttons] == [
         "Play steps",
