@@ -5,6 +5,17 @@ for (const button of document.querySelectorAll("[data-scoring]")) {
 
 const search = document.querySelector("input[type=search]");
 if (search) {
+  // A projected board updates as students publish, without interrupting search.
+  setInterval(async () => {
+    if (document.hidden || dialog.open || search.value || search.form.matches(":focus-within")) return;
+    try {
+      const response = await fetch("/count");
+      const {published} = await response.json();
+      if (published !== Number(search.form.dataset.published)) location.reload();
+    } catch {
+      // Keep the last standings on screen during a network interruption.
+    }
+  }, 8000);
   search.oninput = () => {
     const query = search.value.trim().toLowerCase();
     for (const row of document.querySelectorAll("[data-entry]")) {

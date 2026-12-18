@@ -53,10 +53,16 @@ def create_app(database: Path, examples: Path) -> Flask:
             Path(__file__).resolve().parents[2] / "docs/assets", "logo.svg"
         )
 
+    @app.get("/count")
+    def count():
+        with store.connect(database) as db:
+            return {"published": store.published_count(db)}
+
     @app.get("/")
     def board():
         circuit = request.args.get("circuit", "")
         with store.connect(database) as db:
+            published = store.published_count(db)
             seeds = db.execute(
                 "SELECT id, name, stage FROM entries WHERE seed IS NOT NULL AND NOT published"
             ).fetchall()
@@ -73,6 +79,7 @@ def create_app(database: Path, examples: Path) -> Flask:
             "board.html",
             rows=store.standings(database, circuit),
             seeds=seeds,
+            published=published,
             circuit=circuit,
             circuits=circuits,
         )

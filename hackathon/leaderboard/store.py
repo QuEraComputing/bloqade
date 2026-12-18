@@ -76,6 +76,10 @@ def finish(path: Path, key: str, results: dict, visuals: dict):
         )
 
 
+def published_count(db: sqlite3.Connection) -> int:
+    return db.execute("SELECT count(*) FROM entries WHERE published").fetchone()[0]
+
+
 def standings(path: Path, circuit: str = "") -> list[dict]:
     """Rank correct accepted shots per attempt, then fewer parallel MOVEs."""
     rows = []

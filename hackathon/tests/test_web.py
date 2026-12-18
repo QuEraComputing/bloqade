@@ -34,7 +34,9 @@ def test_only_final_submission_appears_on_board(tmp_path):
     assert "Gate explorer" in preview and "Two-block Pauli" in preview
     assert "Student A" not in client.get("/").text
 
+    assert client.get("/count").json["published"] == 0
     client.post(url + "/publish")
+    assert client.get("/count").json["published"] == 1
     restarted = create_app(database, tmp_path).test_client()
     assert url in restarted.get("/").text
     assert "Final submit" not in restarted.get(url).text
