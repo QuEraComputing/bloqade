@@ -25,7 +25,9 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v7
         with:
-          version: "0.10.9"
+          version: "0.13.5"
+      - name: Fetch stable SDK baselines from release branches
+        run: git fetch --depth=1 --no-tags origin 'refs/tags/v*:refs/tags/v*'
       - name: Check direct PyPI dependencies
         id: bump
         run: python .github/scripts/bump_dependencies.py --pr-body "$RUNNER_TEMP/dependency-update-pr.md"
@@ -44,7 +46,7 @@ jobs:
         with:
           branch: codex/automated-dependency-updates
           commit-message: "update direct dependencies"
-          title: "Update Bloqade direct dependencies"
+          title: "build(deps): update QuEra SDK pins"
           body-path: ${{ runner.temp }}/dependency-update-pr.md
           add-paths: |
             pyproject.toml

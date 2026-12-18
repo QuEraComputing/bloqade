@@ -13,9 +13,16 @@ jobs:
       uses: astral-sh/setup-uv@v7
       with:
         # Install a specific version of uv.
-        version: "0.5.5"
+        version: "0.13.5"
+    - name: Validate exact SDK pins
+      run: python3 .github/scripts/bump_dependencies.py --check
+    - name: Check release tag and SDK version before publishing
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        git fetch --depth=1 --no-tags origin 'refs/tags/v*:refs/tags/v*'
+        python3 .github/scripts/bump_dependencies.py --check --release-tag "$GITHUB_REF_NAME"
     - name: Install the project
-      run: uv sync --all-extras --dev
+      run: uv sync --locked --all-extras --dev
     - name: Build distribution 📦
       run: uv build
     - name: Store the distribution packages
