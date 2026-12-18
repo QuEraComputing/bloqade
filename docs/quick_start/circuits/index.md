@@ -4,10 +4,10 @@ This section provides the quick start guide for developing quantum programs repr
 
 ## Pick your frontend: choose a DSL
 
-bloqade-circuit provides a number of different [domain specific languages (DSLs)](../../digital/dialects_and_kernels/) for writing quantum programs.
-If you are unsure which one to choose, head over to the [DSL documentation](../../digital/dialects_and_kernels/) for an overview of all available ones.
+bloqade-circuit provides a number of different [domain specific languages (DSLs)](https://bloqade.quera.com/docs/program/domain-specific-languages/) for writing quantum programs.
+If you are unsure which one to choose, head over to the [DSL documentation](https://bloqade.quera.com/docs/program/domain-specific-languages/) for an overview of all available ones.
 
-If you are looking to write a circuit, we recommend giving [SQUIN](../../digital/dialects_and_kernels/#squin) a go.
+If you are looking to write a circuit, we recommend giving [SQUIN](https://bloqade.quera.com/docs/program/domain-specific-languages/squin/) a go.
 Here's an example of how you would write a simple GHZ preparation circuit:
 
 ```python
@@ -36,7 +36,7 @@ In the above, since `ghz` is annotated with the `@squin.kernel` decorator, it is
 
 You can run different optimizations and compiler passes on your IR in order to tailor your program to run optimally on the chosen backend.
 
-While it is possible to write your own compiler passes and optimizations - for that, please refer to the [kirin](https://queracomputing.github.io/kirin/latest/) documentation - bloqade-circuit also offers a number of different, pre-defined optimizations.
+While it is possible to write your own compiler passes and optimizations - for that, please refer to the [kirin](https://bloqade.quera.com/tools/kirin/) documentation - bloqade-circuit also offers a number of different, pre-defined optimizations.
 
 !!! warning
     Compiler and optimization passes are currently under development.
@@ -72,7 +72,7 @@ For QEC workflows, it may be required to sample millions or billions of shots fr
 For this, bloqade-circuit provides tight integration with the [STIM](https://github.com/quantumlib/Stim) and [TSIM](https://github.com/QuEraComputing/tsim) libraries.
 
 STIM is a sampling simulator for Clifford circuits. TSIM is a sampling simulator for universal quantum circuits
-that contain few non-Clifford gates. Both simulators support Pauli noise channels. TSIM optionally provides GPU acceleration. For more information, please refer to the [TSIM documentation](https://queracomputing.github.io/tsim/latest/).
+that contain few non-Clifford gates. Both simulators support Pauli noise channels. TSIM optionally provides GPU acceleration. For more information, please refer to the [TSIM documentation](https://bloqade.quera.com/docs/run/tsim/).
 
 To use these simulators, first instantiate a `Circuit` object from your kernel. Then compile the circuit into a sampler. This step enables efficient sampling of millions or billions of shots:
 ```python
@@ -106,7 +106,7 @@ sampler = circuit.compile_detector_sampler()
 detector_bits, observable_bits = sampler.sample(shots=1_000_000, separate_observables=True)
 
 ```
-A detailed tutorial of how to use TSIM for QEC workflows is available [here](https://queracomputing.github.io/bloqade/latest/digital/examples/tsim/magic_state_distillation/).
+A detailed tutorial of how to use TSIM for QEC workflows is available [here](https://bloqade.quera.com/docs/run/tsim/magic-state-distillation-with-squin/).
 
 
 ### Hardware execution
@@ -118,10 +118,10 @@ A detailed tutorial of how to use TSIM for QEC workflows is available [here](htt
 
 ## Further reading and examples
 
-For more details on domain specific languages available in bloqade-circuits, please refer to the [dedicated documentation section on dialects](../../digital/dialects_and_kernels/).
+For more details on domain specific languages available in bloqade-circuits, please refer to the [dedicated documentation section on dialects](https://bloqade.quera.com/docs/program/domain-specific-languages/).
 We also recommend that you check out our [collection of examples](../../digital/examples/), where we show some more advanced usage examples.
 
 There is also some more documentation available on the [PyQrack simulation backend](../../digital/simulator_device/simulator_device.md).
 
 Finally, if you want to learn more about compilation and compiler passes, please refer to [this documentation page](../../digital/compilation.md).
-We also highly recommend that you have a look at the [kirin framework](https://queracomputing.github.io/kirin/latest/).
+We also highly recommend that you have a look at the [kirin framework](https://bloqade.quera.com/tools/kirin/).

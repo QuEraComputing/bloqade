@@ -41,10 +41,10 @@
 # ## Noise model implementations
 #
 # For now, these noise models are implemented as [`cirq.NoiseModel`](https://quantumai.google/reference/python/cirq/NoiseModel) classes, so that you can use with any circuit you build using `cirq`.
-# They are part of the [`bloqade.cirq_utils`](../../../../reference/bloqade-circuit/src/bloqade/cirq_utils) submodule.
+# They are part of the [`bloqade.cirq_utils`](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/cirq_utils/) submodule.
 #
-# Support for using these models with e.g. [squin](../../../dialects_and_kernels) will follow in the future.
-# However, you can already rely on [interoperability with cirq](../../../cirq_interop) in order to convert (noisy) circuits to squin kernels and use other parts of the compiler pipeline.
+# Support for using these models with e.g. [squin](https://bloqade.quera.com/docs/program/domain-specific-languages/) will follow in the future.
+# However, you can already rely on [interoperability with cirq](https://bloqade.quera.com/docs/program/conversions/cirq/) in order to convert (noisy) circuits to squin kernels and use other parts of the compiler pipeline.
 
 # %% [markdown]
 # ## GHZ preparation and noise
@@ -188,7 +188,7 @@ plt.legend()
 # Whereas, in the two-zone model, qubits are moved between the gate and storage zones.
 #
 # You could now think about how to optimize the circuits in order to reduce their sensitivity to noise.
-# For example, you can [reduce the circuit depth](../../qasm2/ghz)
+# For example, you can [reduce the circuit depth](https://bloqade.quera.com/docs/program/tutorials/ghz-state-preparation-with-parallelism/)
 
 # %% [markdown]
 # ### Modifying the noise
@@ -212,7 +212,7 @@ plt.legend()
 #
 # The noise processes are further split into local and global noise channels and separated by their cause.
 #
-# For a full list of noise parameters and a description of each one, please refer to the move noise model in [`bloqade.qasm2.dialects.noise.model.MoveNoiseModelABC`](../../../../reference/bloqade-circuit/src/bloqade/qasm2/dialects/noise/model#MoveNoiseModelABC)
+# For a full list of noise parameters and a description of each one, please refer to the move noise model in [`bloqade.qasm2.dialects.noise.model.MoveNoiseModelABC`](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/qasm2/dialects/noise/model/~class/MoveNoiseModelABC/)
 #
 # We can use those parameters in order to modify the strength of the noise.
 #
