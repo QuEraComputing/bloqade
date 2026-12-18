@@ -1,0 +1,16 @@
+[project]
+name = "bloqade-leaderboard"
+version = "0.1.0"
+description = "Local Gemini microarchitecture hackathon"
+requires-python = ">=3.12"
+dependencies = ["bloqade", "bloqade-lanes==0.13.0", "bloqade-circuit==0.15.6", "flask>=3.1,<4", "waitress>=3,<4"]
+
+[tool.uv.sources]
+bloqade = { path = "..", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

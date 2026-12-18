@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="252" viewBox="0 0 690 252" fill="none">
+  <defs>
+    <pattern id="sites" width="96" height="48" x="-24" y="-12" patternUnits="userSpaceOnUse">
+      <path d="m-24 12 96 48M24-12l96 48M-24 36l96-48M24 60l96-48" stroke="#9073fa" stroke-opacity=".36" stroke-width=".8"/>
+      <g fill="#8668e6" stroke="#462794" stroke-width="2">
+        <circle cx="24" cy="24" r="4"/><circle cx="72" cy="0" r="4"/><circle cx="72" cy="48" r="4"/>
+      </g>
+    </pattern>
+    <radialGradient id="sky">
+      <stop stop-color="#6931d5" stop-opacity=".65"/><stop offset="1" stop-color="#4212aa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/><stop offset=".46" stop-color="white"/>
+    </linearGradient>
+    <mask id="distance"><rect width="690" height="252" fill="url(#fade)"/></mask>
+    <radialGradient id="light">
+      <stop stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wire" gradientUnits="userSpaceOnUse" x1="260" x2="600">
+      <stop stop-color="#aa8bff"/><stop offset=".43" stop-color="#ff86eb"/><stop offset="1" stop-color="#ffa560"/>
+    </linearGradient>
+    <g id="atom">
+      <circle r="18" fill="currentColor" opacity=".13"/>
+      <circle r="11" fill="currentColor" opacity=".26"/>
+      <circle r="7.5" fill="currentColor"/><circle r="7" fill="url(#light)" cx="-1" cy="-1"/>
+    </g>
+    <g id="pair">
+      <use href="#atom"/><use href="#atom" x="48" y="-24"/>
+    </g>
+  </defs>
+  <g mask="url(#distance)">
+    <ellipse cx="404" cy="156" rx="382" ry="240" fill="url(#sky)"/>
+    <rect width="690" height="252" fill="url(#sites)"/>
+    <path d="M144 132 240 84 432 180 576 108 672 156M240 228 432 132 288 60 384 12M384 252 624 132M144 180 288 252" stroke="url(#wire)" stroke-width="1.5" opacity=".95"/>
+    <g color="#ac94ff">
+      <use href="#pair" x="192" y="108"/><use href="#atom" x="240" y="228"/>
+      <use href="#atom" x="288" y="60"/><use href="#atom" x="288" y="108"/>
+      <use href="#atom" x="336" y="84"/><use href="#atom" x="192" y="204"/>
+      <use href="#atom" x="432" y="36"/><use href="#atom" x="576" y="204"/>
+      <use href="#pair" x="384" y="252"/>
+    </g>
+    <g color="#ff75dc">
+      <use href="#pair" x="288" y="204"/><use href="#pair" x="336" y="132"/>
+      <use href="#pair" x="384" y="156"/><use href="#pair" x="432" y="180"/>
+      <use href="#atom" x="480" y="204"/><use href="#atom" x="624" y="132"/>
+    </g>
+    <g color="#ff873b">
+      <use href="#pair" x="528" y="132"/><use href="#pair" x="528" y="180"/>
+      <use href="#atom" x="672" y="156"/>
+    </g>
+    <g stroke="url(#wire)" stroke-width="1.6">
+      <path d="M240 84C250-21 376 13 384 108M432 132C446-19 554 2 576 108"/>
+      <path d="M336 180C364 49 478 40 528 132" stroke-dasharray="4 5"/>
+    </g>
+    <g color="#ff9be4"><use href="#atom" x="471" y="46"/></g>
+    <g color="#d9c8ff"><use href="#atom" x="307" y="25"/></g>
+  </g>
+</svg>

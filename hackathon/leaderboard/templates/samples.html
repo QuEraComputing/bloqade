@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sample files{% endblock %}
+{% block content %}
+  <section class="narrow stack">
+    <a href="/">{{ icon('back') }} Leaderboard</a>
+    <div class="panel stack">
+      <h1>Sample files</h1>
+      <p>Download a Bloqade microarchitecture, then upload it under a name of your choice. These variants are separate from the starting entries.</p>
+      <ul>
+        {% for file in files %}
+          <li><a class="row" href="{{ url_for('download', filename=file.name) }}" download>
+            {{ icon('file') }} <span>{{ file.stem }}<small>JSON · {{ file.stat().st_size|filesizeformat }}</small></span> {{ icon('download') }}
+          </a></li>
+        {% endfor %}
+      </ul>
+      <a class="button" href="/submit">{{ icon('upload') }} New submission</a>
+    </div>
+  </section>
+{% endblock %}

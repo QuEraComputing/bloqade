@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}New submission{% endblock %}
+{% block content %}
+  <div class="narrow stack">
+    <a href="/">{{ icon('back') }} Leaderboard</a>
+    <section class="panel stack">
+      <h1>New submission</h1>
+      <p>Upload a microarchitecture to run correctness checks and simulations. Review your results before publishing. Ranking requires two blocks and X and Z gates.</p>
+      {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+      <form class="stack" method="post" enctype="multipart/form-data">
+        <label>Microarchitecture name
+          <input type="text" name="name" maxlength="60" required placeholder="Name your design" value="{{ request.form.get('name','') }}">
+        </label>
+        <label>Microarchitecture JSON
+          <span>
+            {{ icon('upload') }} <strong>Choose a file or drop it here</strong>
+            <small>Trusted qec.dumps() snapshot · up to 5 MB</small>
+            <input type="file" name="snapshot" accept=".json,application/json" required>
+          </span>
+        </label>
+        <div class="row">
+          <a href="/samples">{{ icon('file') }} Get a sample file</a>
+          <button class="button">Run checks {{ icon('next') }}</button>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock %}

@@ -182,6 +182,7 @@ include = ["src/bloqade/*"]
 "docs/digital/examples/*.py" = ["E402"]  # ignore imports not at top
 
 [tool.pytest.ini_options]
+testpaths = ["test"]
 # The MSD numerical regression is long-running and needs `clifft` (Python
 # >= 3.12 only); run it explicitly with `pytest -m msd_numerical_regression`.
 addopts = "-m 'not msd_numerical_regression'"
