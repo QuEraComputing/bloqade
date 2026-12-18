@@ -1,0 +1,72 @@
+{% macro icon(name) -%}
+{% set paths = {
+  'trophy': 'M7 3h10v6a5 5 0 0 1-10 0z M7 5H3v2a5 5 0 0 0 5 5 M17 5h4v2a5 5 0 0 1-5 5 M12 14v6 M8 21h8',
+  'file': 'M5 3h9l5 5v13H5z M14 3v6h5 M10 12l-2 2 2 2m4-4 2 2-2 2',
+  'help': 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M9 9a3 3 0 1 1 4.7 2.5Q12 12.5 12 14 M12 17v.1',
+  'upload': 'M12 16V3 M6 9l6-6 6 6 M3 15v4q0 2 2 2h14q2 0 2-2v-4',
+  'download': 'M12 3v13m-6-6 6 6 6-6 M3 16v3q0 2 2 2h14q2 0 2-2v-3',
+  'search': 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6',
+  'layers': 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+  'circuit': 'M2 7h5m6 0h9 M2 17h12m6 0h2 M7 4h6v6H7z M14 14h6v6h-6z',
+  'pulse': 'M2 12h5l3-9 4 18 3-9h5',
+  'down': 'M6 9l6 6 6-6',
+  'right': 'M9 6l6 6-6 6',
+  'back': 'M20 12H4m7-7-7 7 7 7',
+  'next': 'M4 12h16m-7-7 7 7-7 7',
+  'close': 'M6 6l12 12M6 18 18 6',
+  'check': 'M4 12l5 5L20 6',
+  'play': 'M6 4v16l13-8z',
+  'pause': 'M8 5v14M16 5v14',
+  'reset': 'M4 10a8 8 0 1 1 1 7 M4 4v6h6',
+  'step': 'M6 5v14l10-7z M19 5v14',
+  'sort': 'M12 3v18m-6-6 6 6 6-6',
+  'controls': 'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z'
+} %}
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Leaderboard{% endblock %} · Bloqade Hackathon</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <a href="/" aria-label="Bloqade home"><img src="/logo.svg" alt="Bloqade" width="140" height="34"></a>
+      <nav aria-label="Main">
+        <a href="/" {% if request.endpoint in ('board','entry') %}aria-current="page"{% endif %}>{{ icon('trophy') }} Leaderboard</a>
+        <a href="/samples" {% if request.endpoint == 'samples' %}aria-current="page"{% endif %}>{{ icon('file') }} Sample files</a>
+        <button type="button" data-scoring>{{ icon('help') }} Scoring</button>
+      </nav>
+      <a class="button" href="/submit">{{ icon('upload') }} New submission</a>
+    </div>
+  </header>
+  <main class="wrap stack">
+    {% block content %}{% endblock %}
+  </main>
+  <dialog aria-labelledby="scoring-title">
+    <form method="dialog" class="stack">
+      <div class="row">
+        <h2 id="scoring-title">How scoring works</h2>
+        <button aria-label="Close">{{ icon('close') }}</button>
+      </div>
+      <p>Each entry must pass the noiseless checks for its supported circuits. Overall rankings combine Logical zero, Logical X and Two-block Pauli. Entries without two blocks or both X and Z gates can still publish and compete on individual circuits.</p>
+      <dl>
+        <dt>Success rate</dt>
+        <dd>Correct, accepted shots divided by all attempts. Higher scores win. Fewer parallel MOVE instructions break ties. Equal results share a rank.</dd>
+        <dt>Acceptance</dt>
+        <dd>The share of 4,096 noisy shots per circuit where no detector fires.</dd>
+        <dt>Logical error</dt>
+        <dd>The fraction of accepted shots with an unexpected logical result. A dash means no shots were accepted.</dd>
+        <dt>Moves</dt>
+        <dd>Total parallel MOVE instructions across the selected circuits, including state preparation. Several atoms can move in one instruction.</dd>
+      </dl>
+      <p>Choose an individual circuit to compare just the entries that support it.</p>
+    </form>
+  </dialog>
+</body>
+</html>

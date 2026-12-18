@@ -1,0 +1,6 @@
+{% set sites = {4: [0,2,6,8], 5: [0,2,4,6,8], 7: [1,3,4,5,6,7,8], 9: range(9)} %}
+<svg data-atoms="{{ row.width }}" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+  {% for i in range(9) %}
+    <circle cx="{{ 11 + 9 * (i%3) }}" cy="{{ 11 + 9 * (i//3) }}" r="{{ 3 if i in sites.get(row.width, range(row.width)) else 1 }}" fill="currentColor"/>
+  {% endfor %}
+</svg>

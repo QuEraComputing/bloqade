@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+  <header class="stack">
+    <p class="eyebrow">Microarchitecture hackathon</p>
+    <h1>Leaderboard</h1>
+    <div class="row">
+      <span>{{ icon('layers') }} {{ rows|length }} {{ 'entry' if rows|length == 1 else 'entries' }}</span>
+      <span>{{ icon('circuit') }} {{ '1 circuit' if circuit else '3 scoring circuits' }}</span>
+      <span>{{ icon('pulse') }} 4,096 shots per circuit</span>
+    </div>
+  </header>
+  {% for seed in seeds %}
+    <a class="notice" href="{{ url_for('entry', key=seed.id) }}" {% if seed.stage not in ('Ready','Failed') %}data-refresh{% endif %}>
+      {{ seed.name }} · {{ seed.stage }} {{ icon('right') }}
+    </a>
+  {% endfor %}
+  <section class="panel">
+    <header class="row">
+      <h2>Rankings</h2>
+      <form class="row" role="search">
+        <label class="control">{{ icon('search') }}<input type="search" placeholder="Search entries" aria-label="Search entries"></label>
+        <label class="control">{{ icon('controls') }}
+          <select aria-label="Benchmark circuit" name="circuit">
+            <option value="">Overall</option>
+            {% for name in circuits %}<option {% if name == circuit %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>{{ icon('down') }}
+        </label>
+        <noscript><button>Filter</button></noscript>
+      </form>
+    </header>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th><th>Microarchitecture</th>
+            <th class="num" aria-sort="descending">Success rate {{ icon('sort') }}</th>
+            <th class="num">Logical error</th><th class="num">Acceptance</th><th class="num">Moves</th><th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr data-entry="{{ row.name }}">
+              <td><b data-rank="{{ row.rank }}">{{ row.rank or '—' }}</b></td>
+              <th scope="row"><a href="{{ url_for('entry', key=row.id) }}">
+                {% include "symbol.html" %}
+                <span>{{ row.name }}<small>{{ row.width }} atoms per block</small></span>
+              </a></th>
+              {% if row.eligible %}
+              <td class="num"><strong>{{ row.success|percent }}</strong><progress max="1" value="{{ row.success }}" aria-label="Success rate"></progress></td>
+              <td class="num">{{ row.error|percent }}</td>
+              <td class="num">{{ row.acceptance|percent }}</td>
+              <td class="num">{{ row.moves }}</td>
+              {% else %}
+              <td colspan="4"><small>Individual circuits only</small></td>
+              {% endif %}
+              <td>{{ icon('right') }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p data-empty {% if rows %}hidden{% endif %}>{{ 'No matching entries.' if rows else 'Waiting for the first results.' }}</p>
+    <footer>
+      <button data-scoring>{{ icon('help') }} How scoring works</button>
+    </footer>
+  </section>
+{% endblock %}

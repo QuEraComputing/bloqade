@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ entry.name }}{% endblock %}
+{% block content %}
+  <div class="narrow stack">
+    <a href="/">{{ icon('back') }} Leaderboard</a>
+    <section class="panel stack">
+      <p class="eyebrow">Submission preview</p>
+      <h1>{{ entry.name }}</h1>
+      {% if entry.stage == "Failed" %}
+        <p role="alert">{{ entry.error }}</p>
+        <a class="button" href="/submit">Try another upload {{ icon('next') }}</a>
+      {% else %}
+        <p>Keep this link to return to your results. You decide when to publish.</p>
+        <p class="notice" role="status" data-status="{{ url_for('status', key=entry.id) }}">{{ entry.stage }}</p>
+        <noscript><a href="">Refresh results</a></noscript>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

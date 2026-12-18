@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}{{ entry.name }}{% endblock %}
+{% block content %}
+  <a href="/">{{ icon('back') }} Leaderboard</a>
+  <div class="row">
+    <div class="stack">
+      <p class="eyebrow">{{ 'Rank #' ~ rank if rank else ('Published' if entry.published else 'Submission preview') }}</p>
+      <h1>{{ entry.name }}</h1>
+      <p>{{ report.width }} atoms per block · {{ report.blocks }} logical blocks</p>
+    </div>
+    {% if not entry.published %}
+      <form method="post" action="{{ url_for('publish', key=entry.id) }}">
+        <button class="button">{{ icon('trophy') }} Final submit</button>
+      </form>
+    {% endif %}
+  </div>
+  {% if not report.qualified %}
+    <p class="notice">This entry can compete on individual circuits. Overall rankings require two logical blocks and both X and Z gates. The totals below cover the scoring circuits that ran.</p>
+  {% endif %}
+  <dl class="panel">
+    <div><dt>Success rate</dt><dd>{{ report.overall.success|percent }}</dd></div>
+    <div><dt>Logical error</dt><dd>{{ report.overall.error|percent }}</dd></div>
+    <div><dt>Acceptance</dt><dd>{{ report.overall.acceptance|percent }}</dd></div>
+    <div><dt>Total moves</dt><dd>{{ report.overall.moves }}</dd></div>
+  </dl>
+  <section class="panel">
+    <header class="row">
+      <h2>Benchmarks</h2>
+      <span class="tag">{{ icon('check') }} {{ report.checks|length }} noiseless checks passed</span>
+    </header>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Circuit</th><th>Check</th><th class="num">Success rate</th>
+            <th class="num">Logical error</th><th class="num">Errors</th><th class="num">Accepted shots</th><th class="num">Moves</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.circuits %}
+            <tr>
+              <th scope="row">{{ row.name }} {% if row.common %}<small>Scoring</small>{% endif %}</th>
+              <td><span class="tag">{{ icon('check') }} Passed</span></td>
+              <td class="num"><strong>{{ row.success|percent }}</strong></td>
+              <td class="num">{{ row.error|percent }}</td>
+              <td class="num">{{ row.errors }}</td>
+              <td class="num">{{ "{:,}".format(row.accepted) }} / {{ "{:,}".format(row.shots) }}</td>
+              <td class="num">{{ row.moves }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <footer class="row">
+      <span>2,048 noiseless shots per check · 4,096 noisy shots per benchmark</span>
+      <button data-scoring>{{ icon('help') }} How scoring works</button>
+    </footer>
+  </section>
+  <section class="panel">
+    <header class="row">
+      <h2>Atom layout</h2>
+      <label class="control">
+        <select id="block" aria-label="Logical block">
+          <option value="">All blocks</option>
+          {% for block in visuals.blocks %}<option value="{{ loop.index0 }}">Block {{ loop.index }}</option>{% endfor %}
+        </select>{{ icon('down') }}
+      </label>
+    </header>
+    <div class="scroll"><svg id="layout" role="img" aria-label="Initial data atom positions"></svg></div>
+    <footer>Initial positions in µm. Select a block to highlight its qubits.</footer>
+  </section>
+  <section class="panel">
+    <header class="row">
+      <h2>Gate explorer</h2>
+      <label class="control">{{ icon('circuit') }}
+        <select id="gadget" aria-label="Gadget">
+          {% for gadget in visuals.gadgets %}<option value="{{ loop.index0 }}">{{ gadget.name }}</option>{% endfor %}
+        </select>{{ icon('down') }}
+      </label>
+    </header>
+    <div class="scroll"><svg id="motion" role="img" aria-label="Compiled atom paths"></svg></div>
+    <div class="row" role="group" aria-label="Playback controls">
+      <button id="play" class="button" aria-label="Play">{{ icon('play') }}{{ icon('pause') }}</button>
+      <button id="reset" aria-label="Reset">{{ icon('reset') }}</button>
+      <button id="step" aria-label="Next instruction">{{ icon('step') }}</button>
+      <input type="range" id="frame" aria-label="Instruction" min="0" value="0">
+      <output for="frame"></output>
+      <label class="control">
+        <select id="speed" aria-label="Playback speed">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="3">3×</option><option value="10">10×</option>
+        </select>{{ icon('down') }}
+      </label>
+    </div>
+    <footer>Each gadget starts at its initial sites. Dashed lines show MOVE paths. Timing is illustrative.</footer>
+    <header class="row"><h3>Physical circuit</h3><span id="gate-count"></span></header>
+    <div class="scroll"><svg id="circuit" role="img" aria-label="Physical circuit diagram"></svg></div>
+    <footer>Data wires start with q. Ancilla wires start with a. Hover over a gate to inspect its operands.</footer>
+  </section>
+  <script type="application/json" id="visuals">{{ visuals|tojson }}</script>
+  <script type="module" src="/static/viewer.js"></script>
+{% endblock %}
