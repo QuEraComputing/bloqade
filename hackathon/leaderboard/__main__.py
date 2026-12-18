@@ -10,7 +10,7 @@ from .checks import examples
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--host", default="127.0.0.1")
-parser.add_argument("--port", type=int, default=8000)
+parser.add_argument("--port", type=int, default=8731)
 parser.add_argument("--database", type=Path, default=Path("leaderboard.sqlite3"))
 args = parser.parse_args()
 folder = Path(__file__).resolve().parents[1] / "examples"

@@ -66,8 +66,7 @@ def evaluate(path: Path, key: str):
             checks=list(tasks),
             circuits=rows,
             overall=overall,
-            qualified=len(common) == len(benchmarks.COMMON)
-            and all(row["accepted"] for row in common),
+            qualified=len(common) == len(benchmarks.COMMON),
         )
         stage = "Drawing gadgets"
         store.progress(path, key, stage)

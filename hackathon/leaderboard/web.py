@@ -19,6 +19,7 @@ from .evaluate import dispatch
 
 
 def create_app(database: Path, examples: Path) -> Flask:
+    database = database.resolve()
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
     pool = ThreadPoolExecutor(max_workers=2)
@@ -106,7 +107,7 @@ def create_app(database: Path, examples: Path) -> Flask:
                 ),
                 400,
             )
-        if not file or not file.filename.lower().endswith(".json"):
+        if not file or not (file.filename or "").lower().endswith(".json"):
             return (
                 render_template("upload.html", error="Choose a Bloqade JSON snapshot."),
                 400,
@@ -162,7 +163,7 @@ def create_app(database: Path, examples: Path) -> Flask:
         with store.connect(database) as db:
             result = db.execute(
                 """UPDATE entries SET published=1
-                   WHERE id=? AND stage='Ready' AND json_extract(results,'$.qualified')""",
+                   WHERE id=? AND stage='Ready'""",
                 (key,),
             )
             if not result.rowcount:

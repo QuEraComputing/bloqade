@@ -71,8 +71,8 @@ def finish(path: Path, key: str, results: dict, visuals: dict):
     with connect(path) as db:
         db.execute(
             """UPDATE entries SET stage='Ready', results=?, visuals=?,
-               published=(seed IS NOT NULL AND ?) WHERE id=?""",
-            (json.dumps(results), json.dumps(visuals), results["qualified"], key),
+               published=(seed IS NOT NULL) WHERE id=? AND stage != 'Ready'""",
+            (json.dumps(results), json.dumps(visuals), key),
         )
 
 
@@ -89,14 +89,23 @@ def standings(path: Path, circuit: str = "") -> list[dict]:
                     continue
                 metrics = by_name[circuit]
             rows.append(
-                dict(metrics, id=row["id"], name=row["name"], width=report["width"])
+                dict(
+                    metrics,
+                    id=row["id"],
+                    name=row["name"],
+                    width=report["width"],
+                    eligible=bool(circuit) or report["qualified"],
+                )
             )
 
     def score(row):
-        return -row["success"], row["moves"]
+        return -row["success"] if row["eligible"] else 1, row["moves"]
 
     rows.sort(key=score)
     for i, row in enumerate(rows):
+        if not row["eligible"]:
+            row["rank"] = None
+            continue
         row["rank"] = (
             i + 1 if not i or score(row) != score(rows[i - 1]) else rows[i - 1]["rank"]
         )
