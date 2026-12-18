@@ -50,7 +50,15 @@ def dumps(code: Microarchitecture) -> str:
     Each kernel is a complete Kirin JSON module with its callees. The locations
     form a separate Kirin module containing tuples of LocationAddress attributes.
     The inherited default readout is rebuilt from detectors and observable.
+
+    Raises ValueError if `native_initialization` is set. The reference
+    encoder alone cannot reproduce the native qlue kernel.
     """
+    if code.native_initialization:
+        raise ValueError(
+            f"Cannot serialize {type(code).__name__} with native_initialization=True. "
+            "The native qlue kernel cannot be stored in Kirin JSON."
+        )
 
     def encode(kernel: ir.Method) -> dict:
         return json.loads(kernel.dialects.encode_json(kernel))
