@@ -1,51 +1,49 @@
 name: Update direct dependencies
-
+run-name: "TEST ONLY • replay Decoders merge 6a4ec8ba30"
 on:
-  schedule:
-    - cron: "23 06 * * *"
   workflow_dispatch:
-
+    inputs:
+      decoders_merge_test:
+        type: string
+        required: true
+        description: SHA of the Decoders merge being replayed
 permissions:
   contents: write
   pull-requests: write
-
-concurrency:
-  group: update-direct-dependencies
-  cancel-in-progress: false
-
+concurrency: decoders-test-6a4ec8ba30
 jobs:
-  update:
+  replay:
+    if: >-
+      github.repository == 'QuEraComputing/bloqade' &&
+      github.ref == 'refs/heads/test/decoders-receiver-6a4ec8ba30' &&
+      (github.actor == 'jasonhan3' || github.actor == 'github-actions[bot]') &&
+      inputs.decoders_merge_test == 'a907fbfcf57ff4efafb47c193e6bbff99bb35daa'
     runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: a907fbfcf57ff4efafb47c193e6bbff99bb35daa
+      TEST_BASE: test/decoders-receiver-6a4ec8ba30
+      TEST_HEAD: test/decoders-draft-6a4ec8ba30
     steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: main
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v7
-        with:
-          version: "0.10.9"
-      - name: Check direct PyPI dependencies
-        id: bump
-        run: python .github/scripts/bump_dependencies.py --pr-body "$RUNNER_TEMP/dependency-update-pr.md"
-      - name: Refresh lockfile
-        if: steps.bump.outputs.changed == 'true'
-        run: uv lock
-      - name: Install and test proposed update
-        if: steps.bump.outputs.changed == 'true'
+      - name: Verify the merged upstream PR and version from the public repository
+        shell: bash
         run: |
-          # Same extras as ci.yml (pyqrack-accel breaks the PyQrack tests).
-          uv sync --locked --all-extras --no-extra pyqrack-accel --dev
-          uv run --locked --all-extras --no-extra pyqrack-accel pytest
-      - name: Create or update dependency PR
-        if: steps.bump.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v8
-        with:
-          branch: codex/automated-dependency-updates
-          commit-message: "update direct dependencies"
-          title: "Update Bloqade direct dependencies"
-          body-path: ${{ runner.temp }}/dependency-update-pr.md
-          add-paths: |
-            pyproject.toml
-            uv.lock
+          set -euo pipefail
+          gh api repos/QuEraComputing/bloqade-decoders/pulls/87 > "$RUNNER_TEMP/decoders.json"
+          jq -e --arg sha "$SOURCE_SHA" '.base.repo.id == 1133075456 and .base.ref == "main" and .merged == true and .merged_at != null and .merge_commit_sha == $sha' "$RUNNER_TEMP/decoders.json"
+          gh api "repos/QuEraComputing/bloqade-decoders/contents/pyproject.toml?ref=$SOURCE_SHA" --jq .content | base64 --decode > "$RUNNER_TEMP/source.toml"
+          grep -Fx 'version = "0.9.0-DEV"' "$RUNNER_TEMP/source.toml"
+          echo "Verified upstream merge $SOURCE_SHA on main. Development version only."
+      - name: Make one temporary branch and a one-file draft in Bloqade
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/heads/$TEST_BASE" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/commits/$GITHUB_SHA" --jq '.parents[0].sha')" = "30e11ed09fe05b5193ebcfdbafd80be7a0f306e4"
+          test "$(gh api "$repo/pulls?state=all&head=QuEraComputing:$TEST_HEAD" --jq 'length')" = 0
+          gh api --method POST "$repo/git/refs" -f ref="refs/heads/$TEST_HEAD" -f sha="$GITHUB_SHA" --jq .ref
+          printf '%s\n' '# Temporary integration test' '' "Verified merged Decoders PR 87 at $SOURCE_SHA." 'The version is 0.9.0-DEV. Keep the SDK dependency unchanged until a release is published.' > "$RUNNER_TEMP/test.md"
+          gh api --method PUT "$repo/contents/decoders-merge-test-6a4ec8ba30.md" -f message='test: record the verified Decoders merge [skip ci]' -f branch="$TEST_HEAD" -f content="$(base64 -w 0 "$RUNNER_TEMP/test.md")" --jq .commit.sha
+          gh api --method POST "$repo/pulls" -F draft=true -f head="$TEST_HEAD" -f base="$TEST_BASE" -f title='[TEST ONLY] Decoders to Bloqade automation — do not merge' -f body='One-time GitHub Actions test against a disposable base branch. Decoders PR 87 was verified as merged. No package changes. This draft will be closed without merging.' --jq '{number, draft, html_url, author:.user.login, base:.base.ref, head:.head.ref}'
