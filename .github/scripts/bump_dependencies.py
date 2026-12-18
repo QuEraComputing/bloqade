@@ -1,7 +1,7 @@
-"""Bump direct PyPI dependencies pinned with ~=.
+"""Validate and update exact versions of direct QuEra SDK dependencies.
 
-Only three-component stable releases are considered. Leave external minimum
-versions, major releases and direct Git dependencies for manual review.
+Consider stable patch and minor releases. Leave third-party requirements
+and major upgrades to maintainers.
 """
 
 from __future__ import annotations
@@ -15,10 +15,10 @@ from urllib.request import Request, urlopen
 
 import tomllib
 
+SDK_NAME = re.compile(r"\s*(?:bloqade[-_.]|kirin[-_.]+toolchain\b)", re.IGNORECASE)
 PIN = re.compile(
-    r"^(?P<name>[A-Za-z0-9_.-]+)(?:\[[^]]+\])?~=(?P<version>\d+\.\d+\.\d+)$"
+    r"\s*(?P<name>[A-Za-z0-9_.-]+)(?:\[[^]]+\])?\s*==\s*(?P<version>\d+\.\d+\.\d+)\s*"
 )
-MINIMUM = re.compile(r"[A-Za-z0-9_.-]+>=\d+\.\d+(?:\.\d+)?")
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 PROJECT_VERSION = re.compile(
     r'(?m)^(version\s*=\s*")(?P<version>\d+\.\d+\.\d+[^"\n]*)(")$'
@@ -55,25 +55,27 @@ def fetch_releases(name: str) -> dict[str, list[dict]]:
         return json.load(response)["releases"]
 
 
-def update_text(
-    text: str, release_fetcher=fetch_releases
-) -> tuple[str, list[tuple[str, str, str]], bool]:
-    project = tomllib.loads(text)["project"]
-    changes: list[tuple[str, str, str]] = []
-    minor_bump = False
-
-    for requirement in project["dependencies"]:
-        if " @ git+" in requirement:
-            print(f"Skipping Git-source dependency: {requirement}")
-            continue
-        if MINIMUM.fullmatch(requirement) and not requirement.startswith(
-            ("bloqade-", "kirin-toolchain")
-        ):
-            print(f"Leaving external minimum unchanged: {requirement}")
+def sdk_pins(text: str) -> list[re.Match[str]]:
+    """Validate every SDK pin before looking up any new releases on PyPI."""
+    pins = []
+    for requirement in tomllib.loads(text)["project"]["dependencies"]:
+        if not SDK_NAME.match(requirement):
             continue
         match = PIN.fullmatch(requirement)
         if not match:
-            raise ValueError(f"Unsupported direct dependency constraint: {requirement}")
+            raise ValueError(f"Expected an exact SDK pin (==X.Y.Z) for {requirement!r}")
+        pins.append(match)
+    return pins
+
+
+def update_text(
+    text: str, release_fetcher=fetch_releases
+) -> tuple[str, list[tuple[str, str, str]], bool]:
+    changes: list[tuple[str, str, str]] = []
+    minor_bump = False
+
+    for match in sdk_pins(text):
+        requirement = match.string
         name, current_str = match.group("name", "version")
         current = version_tuple(current_str)
         assert current is not None
@@ -82,7 +84,8 @@ def update_text(
             continue
 
         new_str = ".".join(map(str, latest))
-        replacement = requirement[: match.start("version")] + new_str
+        start, end = match.span("version")
+        replacement = requirement[:start] + new_str + requirement[end:]
         old_toml, new_toml = json.dumps(requirement), json.dumps(replacement)
         if text.count(old_toml) != 1:
             raise ValueError(
@@ -109,10 +112,19 @@ def update_text(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pyproject", type=Path, default=Path("pyproject.toml"))
-    parser.add_argument("--pr-body", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--pr-body", type=Path)
+    mode.add_argument("--check", action="store_true", help="Validate SDK pins offline")
     args = parser.parse_args()
 
     original = args.pyproject.read_text()
+    if args.check:
+        try:
+            sdk_pins(original)
+        except ValueError as error:
+            parser.error(str(error))
+        return
+
     updated, changes, minor_bump = update_text(original)
     if updated != original:
         args.pyproject.write_text(updated)
@@ -138,7 +150,7 @@ def main() -> None:
             ),
             "",
             "The `uv.lock` file and CI checks are included for compatibility review.",
-            "Git-source dependencies are not release-monitored by this workflow.",
+            "Third-party requirements are unchanged.",
         ]
         args.pr_body.write_text("\n".join(lines) + "\n")
 

@@ -25,7 +25,7 @@ jobs:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v7
         with:
-          version: "0.10.9"
+          version: "0.13.5"
       - name: Check direct PyPI dependencies
         id: bump
         run: python .github/scripts/bump_dependencies.py --pr-body "$RUNNER_TEMP/dependency-update-pr.md"

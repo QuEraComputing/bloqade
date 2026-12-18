@@ -20,15 +20,16 @@ classifiers = [
     "Programming Language :: Python :: 3.14"
 ]
 requires-python = ">=3.11"
+# Pin each QuEra component once here. Optional extras below inherit these versions.
 dependencies = [
-    "bloqade-circuit[cirq,qasm2,qasm3,qbraid,stim]~=0.16.1",
-    "bloqade-analog~=0.16.9",
-    "bloqade-lanes~=0.14.0",
-    "bloqade-tsim~=1.1.0",
-    "bloqade-core~=0.7.0",
-    "bloqade-decoders~=0.8.0",
-    "bloqade-ppvm~=0.5.0",
-    "kirin-toolchain~=0.23.0",
+    "bloqade-circuit[cirq,qasm2,qasm3,qbraid,stim]==0.16.1",
+    "bloqade-analog==0.16.9",
+    "bloqade-lanes==0.14.0",
+    "bloqade-tsim==1.1.0",
+    "bloqade-core==0.7.0",
+    "bloqade-decoders==0.8.0",
+    "bloqade-ppvm==0.5.0",
+    "kirin-toolchain==0.23.0",
     "numpy>=2.2.6",
     "scipy>=1.15.3",
     "rustworkx>=0.17.1",

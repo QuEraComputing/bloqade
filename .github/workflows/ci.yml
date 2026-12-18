@@ -33,7 +33,7 @@ jobs:
       # pyqrack-cpu 1.x that bloqade-circuit's simulator targets, which breaks
       # every PyQrack-backed test (`unexpected keyword argument 'qubitCount'`).
       - name: Install the project
-        run: uv sync --all-extras --no-extra pyqrack-accel --dev
+        run: uv sync --locked --all-extras --no-extra pyqrack-accel --dev
       - name: Run tests
         run: uv run --locked --all-extras --no-extra pyqrack-accel pytest
 
