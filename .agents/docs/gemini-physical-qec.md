@@ -48,6 +48,8 @@ Data readout is unchanged.
 Use `qec.dumps(code)` to save a code's layout, kernels and readouts in a
 versioned JSON document. `qec.loads(document)` restores a microarchitecture
 for `LowerToPhysical`, including codes defined locally in an experiment.
+`qec.dumps` rejects codes that use native qlue initialization, including
+`GeminiSteane7`. Use `Steane7` to save the routed encoder.
 The [serialization module](../../src/bloqade/gemini/physical/qec/serialization.py)
 describes the format and dialect requirements.
 

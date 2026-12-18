@@ -222,6 +222,15 @@ def test_json_preserves_addresses_and_kirin_methods():
         assert decoded.is_structurally_equal(kernel)
 
 
+def test_json_rejects_native_initialization():
+    class NativeCode(MarkerCode):
+        native_initialization = True
+
+    for code in (qec.GeminiSteane7(), NativeCode()):
+        with pytest.raises(ValueError, match="native_initialization"):
+            qec.dumps(code)
+
+
 def test_json_restores_additional_dialect_group():
     dialects = physical.kernel.add(ir.Dialect("custom_qec"))
     prepare = MarkerCode.initialize
