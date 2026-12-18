@@ -59,6 +59,41 @@ just doc
 
 This will launch a local server to preview the documentation. You can also run `just doc-build` to build the documentation without launching the server.
 
+## Updating SDK dependencies
+
+Pin every direct `bloqade-*` package and `kirin-toolchain` to an exact
+`==X.Y.Z` in `project.dependencies`. Extras share these pins. Run
+`uv lock` after a manual change and let CI validate the SDK version.
+
+**Update direct dependencies** runs daily and on manual dispatch. It opens
+or refreshes a tested PR on `main` with the next stable, non-yanked release
+of each package in its current major series. If several patches are queued,
+the workflow proposes the earliest first. Once merged, that package waits
+for its pin to appear in a stable SDK tag before advancing again. Other
+packages can continue. Review major upgrades manually. A failed resolution
+or test stops the workflow so a maintainer can investigate incompatible pins.
+
+| Change relative to the last stable SDK tag | Minimum Bloqade target from 0.39.0 |
+| --- | --- |
+| One or more patches | 0.39.1 |
+| Any minor update, including a mixed batch | 0.40.0 |
+
+The updater preserves a planned development version that already meets the
+minimum. For example, `0.40.0-dev` already covers the next minor after
+`0.39.0`. A patch release on the 0.39 line requires a backport to
+`release-0-39`. Older maintenance branches need the exact-pin policy
+backported before using this automation.
+
+The baseline comes from the release tag's `uv.lock`. For older releases with
+version ranges this records a tested snapshot. Individual installs can vary.
+To check locally, fetch the stable tags and run
+`python3 .github/scripts/bump_dependencies.py --check --base-branch main`.
+For a maintenance PR, substitute the target branch name.
+
+Maintainers still create releases. The publish workflow checks that the
+`vX.Y.Z` tag matches the package version and compares the pins against the
+preceding stable tag in version order, including releases on sibling branches.
+
 ## Backporting to release branches
 
 Use the same labels as Bloqade Lanes: `backport v<major>.<minor>` targets
