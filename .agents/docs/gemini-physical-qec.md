@@ -53,6 +53,10 @@ for `LowerToPhysical`, including codes defined locally in an experiment.
 The [serialization module](../../src/bloqade/gemini/physical/qec/serialization.py)
 describes the format and dialect requirements.
 
+The [local hackathon app](../../hackathon/README.md) checks trusted snapshots
+against logical circuits, simulates noisy shots and displays the compiled
+gadgets. Its own Python project uses the enclosing Bloqade checkout.
+
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare
 its noiseless logical readout with direct simulation. The check always tests

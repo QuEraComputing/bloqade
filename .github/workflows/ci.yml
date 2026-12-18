@@ -37,6 +37,15 @@ jobs:
       - name: Run tests
         run: uv run --locked --all-extras --no-extra pyqrack-accel pytest
 
+  hackathon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Run the local leaderboard tests
+        working-directory: hackathon
+        run: uv run --locked --python 3.12 pytest
+
   # Long, environment-specific numerical regression; deselected from the main
   # test run by pytest `addopts`. Needs `clifft`, which requires Python >= 3.12.
   msd-numerical-regression:
