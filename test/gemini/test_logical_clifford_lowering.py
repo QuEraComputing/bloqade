@@ -39,7 +39,7 @@ from bloqade.lanes.transform import native_to_place
 from bloqade.lanes.rewrite.eliminate_rz import EliminateRz
 
 from bloqade import qubit, squin
-from bloqade.gemini import GeminiLogicalSimulator, logical as gemini_logical
+from bloqade.gemini import logical as gemini_logical, logical2
 from bloqade.gemini.logical.stdlib import default_post_processing
 
 PHYSICAL_PER_LOGICAL = 7
@@ -107,10 +107,15 @@ def _lift(reference: stim.PauliString) -> stim.PauliString:
     return lifted
 
 
-def _noiseless_gate_prefix(kernel) -> stim.Circuit:
+@pytest.fixture(params=[gemini_logical, logical2], ids=["logical", "logical2"])
+def simulator(request):
+    return request.param.GeminiLogicalSimulator()
+
+
+def _noiseless_gate_prefix(simulator, kernel) -> stim.Circuit:
     """Compile ``kernel`` and return its Stim circuit with the measurement and
     annotation tail removed, i.e. the pure Clifford state-preparation part."""
-    circuit = GeminiLogicalSimulator().task(kernel).noiseless_tsim_circuit.stim_circuit
+    circuit = simulator.task(kernel).noiseless_tsim_circuit.stim_circuit
     prefix = stim.Circuit()
     for instruction in stim.Circuit(str(circuit)).flattened():
         if instruction.name not in ("M", "MZ", "DETECTOR", "OBSERVABLE_INCLUDE"):
@@ -118,8 +123,10 @@ def _noiseless_gate_prefix(kernel) -> stim.Circuit:
     return prefix
 
 
-def _assert_matches_reference(kernel, reference: str, num_logical: int) -> None:
-    prefix = _noiseless_gate_prefix(kernel)
+def _assert_matches_reference(
+    simulator, kernel, reference: str, num_logical: int
+) -> None:
+    prefix = _noiseless_gate_prefix(simulator, kernel)
     assert prefix.num_qubits == num_logical * PHYSICAL_PER_LOGICAL, (
         "the lift below assumes block-major physical qubit ordering over "
         f"{num_logical} logical qubits"
@@ -252,11 +259,11 @@ ONE_QUBIT_CASES = {
 
 
 @pytest.mark.parametrize("gate", sorted(ONE_QUBIT_CASES))
-def test_one_qubit_clifford_matches_unencoded(gate):
+def test_one_qubit_clifford_matches_unencoded(simulator, gate):
     """Each one-qubit Clifford, applied to a |0> block and a |+> block, must
     agree with the same gate on bare qubits."""
     kernel, reference = ONE_QUBIT_CASES[gate]
-    _assert_matches_reference(kernel, "H 1\n" + reference, num_logical=2)
+    _assert_matches_reference(simulator, kernel, "H 1\n" + reference, num_logical=2)
 
 
 # ── two-qubit Cliffords ───────────────────────────────────────────────
@@ -317,12 +324,14 @@ _TWO_QUBIT_PREP = "H 0\nH 3"
 
 
 @pytest.mark.parametrize("gate", sorted(TWO_QUBIT_CASES))
-def test_two_qubit_clifford_matches_unencoded(gate):
+def test_two_qubit_clifford_matches_unencoded(simulator, gate):
     """Each two-qubit Clifford, applied to a |+0> pair and a |0+> pair, must
     agree with the same gate on bare qubits. ``cy`` is the case that regressed
     in bloqade-internal#404."""
     kernel, reference = TWO_QUBIT_CASES[gate]
-    _assert_matches_reference(kernel, _TWO_QUBIT_PREP + "\n" + reference, num_logical=4)
+    _assert_matches_reference(
+        simulator, kernel, _TWO_QUBIT_PREP + "\n" + reference, num_logical=4
+    )
 
 
 # ── the issue's own reproducer ─────────────────────────────────────────
@@ -336,12 +345,12 @@ def _bell_cy():
     return default_post_processing(q)
 
 
-def test_bell_cy_stabilizer_sign():
+def test_bell_cy_stabilizer_sign(simulator):
     """The reproducer from bloqade-internal#404 verbatim: ``H`` then ``CY``
     leaves ``Xbar_control Ybar_target`` as a ``+1`` stabilizer. The bug flipped
     it to ``-1``, i.e. an extra ``Zbar`` on the control."""
     sim = stim.TableauSimulator()
-    sim.do(_noiseless_gate_prefix(_bell_cy))
+    sim.do(_noiseless_gate_prefix(simulator, _bell_cy))
 
     xbar_ybar = stim.PauliString(
         "X" * PHYSICAL_PER_LOGICAL + "Y" * PHYSICAL_PER_LOGICAL
@@ -353,18 +362,19 @@ def test_bell_cy_stabilizer_sign():
 def test_the_residual_flush_is_in_effect(monkeypatch):
     """Guard the guard: prove the autouse fixture changes what gets compiled.
 
-    Every assertion in this file depends on `EliminateRz` running with
+    Exact state checks on the original logical pipeline need `EliminateRz`
     `flush_residual=True`. The fixture achieves that by rebinding a module
     global that `_post_unroll_rules` resolves at call time -- so a refactor
     capturing the class at import time instead would leave the patch doing
     nothing, and every test here would silently go back to measuring the
     discarding rule and start failing for a reason that looks like a lowering
     bug. Flushing must therefore produce a *different* circuit from
-    discarding.
+    discarding. The physical pipeline used by logical2 keeps explicit Rz gates.
     """
-    flushed = str(_noiseless_gate_prefix(_one_qubit_h))
+    simulator = gemini_logical.GeminiLogicalSimulator()
+    flushed = str(_noiseless_gate_prefix(simulator, _one_qubit_h))
 
     monkeypatch.setattr(native_to_place, "EliminateRz", EliminateRz)
-    discarded = str(_noiseless_gate_prefix(_one_qubit_h))
+    discarded = str(_noiseless_gate_prefix(simulator, _one_qubit_h))
 
     assert flushed != discarded, "the residual flush patch did not take effect"

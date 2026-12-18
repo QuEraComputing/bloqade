@@ -6,9 +6,12 @@ with a broadcast measurement of all logical qubits. Pass the circuit to
 `LowerToPhysical(code).emit` and run the result on the physical simulator.
 
 A `Microarchitecture` subclass declares a table of initial atom locations
-on Gemini. The rewrite pins each new block to the next row and passes that
-ordered register of atoms to the code's `initialize` kernel to prepare
-logical zero. Gates act on one or two such registers. For example, `q[0]`
+on Gemini. The rewrite pins each block to the next row. Codes can prepare
+logical zero per block with `initialize`, or prepare the full register with
+`initialize_broadcast` and one set of initial rotations per block.
+
+Gates act on one or two registers. Gates that act on whole registers can
+run on several blocks together. For example, `q[0]`
 is the first atom in the block's row even when different rows use different
 sites. The physical compiler routes the atoms for later gates.
 
@@ -19,10 +22,13 @@ register separate until terminal measurement.
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
-transversal H and CZ and defines controlled X with
-`cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
+the Clifford gates transversally, including the Steane sign conventions
+for S, sqrt(X) and CY. `GeminiSteane7` inherits these gates, the reference
+encoder and the readout. It selects native initialization when
+[logical2](gemini-logical.md#compare-the-two-local-compilers) generates MOVE.
+Standalone SQuIN from `LowerToPhysical.emit` always includes the encoder.
 The [FlaggedSteane7 subclass](../../src/bloqade/gemini/physical/qec/flagged_steane.py)
-keeps those gates and adds a nontransversal S with two verified cat states
+replaces S with a nontransversal gate using two verified cat states
 and two rounds of Z-syndrome extraction. Its `s_detectors` checks the
 ancillas for one call. The data checks come from `Steane7`.
 The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each
@@ -38,6 +44,14 @@ uses fresh syndrome and flag atoms inside a pieceable CNOT. Its
 Pass `use_ancillas=False` to their constructors to run the same data gates
 without the intermediate checks, gate detectors or associated fault protection.
 Data readout is unchanged.
+
+Use `qec.dumps(code)` to save a code's layout, kernels and readouts in a
+versioned JSON document. `qec.loads(document)` restores a microarchitecture
+for `LowerToPhysical`, including codes defined locally in an experiment.
+`qec.dumps` rejects codes that use native qlue initialization, including
+`GeminiSteane7`. Use `Steane7` to save the routed encoder.
+The [serialization module](../../src/bloqade/gemini/physical/qec/serialization.py)
+describes the format and dialect requirements.
 
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare

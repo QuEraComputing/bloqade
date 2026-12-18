@@ -1,5 +1,9 @@
+import json
+
 import pytest
+from kirin import ir
 from bloqade.types import Register
+from bloqade.squin.gate import stmts as gate
 from kirin.ir.exception import ValidationErrorGroup
 from bloqade.lanes.dialects import move
 from bloqade.lanes.bytecode.encoding import LocationAddress
@@ -9,7 +13,8 @@ from bloqade.gemini import physical
 from bloqade.gemini.physical import qec
 
 
-def test_steane_gates_and_readout_order():
+@pytest.mark.parametrize("roundtrip", [False, True], ids=["original", "json"])
+def test_steane_gates_and_readout_order(roundtrip):
     @squin.kernel
     def circuit():
         q = squin.qalloc(2)
@@ -21,7 +26,10 @@ def test_steane_gates_and_readout_order():
         return squin.broadcast.measure(q[::-1])
 
     source = circuit.similar()
-    compiled = qec.LowerToPhysical(qec.Steane7()).emit(circuit)
+    code = qec.Steane7()
+    if roundtrip:
+        code = qec.loads(qec.dumps(code))
+    compiled = qec.LowerToPhysical(code).emit(circuit)
     assert circuit.is_structurally_equal(source)
     assert compiled.dialects is physical.kernel
     assert (
@@ -32,6 +40,29 @@ def test_steane_gates_and_readout_order():
     )
     assert result.detectors == [[False] * 6] * 4
     assert result.observables == [[True, False]] * 4
+
+
+def test_steane_preserves_broadcasts_and_pair_order():
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(4)
+        squin.broadcast.y(q[1:3])
+        squin.broadcast.cx(q[:2], q[3:1:-1])
+        return squin.broadcast.measure(q)
+
+    compiled = qec.LowerToPhysical(qec.Steane7()).emit(circuit)
+    y, cx = [
+        op
+        for op in compiled.callable_region.walk()
+        if isinstance(op, (gate.Y, gate.CX))
+    ]
+    assert len(y.qubits.owner.values) == 14
+    assert len(cx.controls.owner.values) == len(cx.targets.owner.values) == 14
+
+    task = physical.GeminiPhysicalSimulator().task(compiled)
+    result = task.run(shots=4, with_noise=False)
+    assert result.detectors == [[False] * 12] * 4
+    assert result.observables == [[False, True, False, False]] * 4
 
 
 class MarkerCode(qec.Microarchitecture):
@@ -68,16 +99,26 @@ def test_custom_block_layout_and_raw_readout():
     def circuit():
         first = squin.qalloc(1)
         second = squin.qalloc(1)
-        squin.broadcast.x(second)
+        squin.h(second[0])
+        squin.s_adj(second[0])
+        squin.s_adj(second[0])
+        squin.h(second[0])
         squin.cx(first[0], second[0])
         squin.cx(second[0], first[0])
         squin.broadcast.x(second)
         return squin.broadcast.measure(second + first)
 
     class MarkerCodeWithCX(MarkerCode):
-        cx = qec.helpers.cx_from_cz_h(MarkerCode.cz, MarkerCode.h)
+        observable = None
 
-    code = MarkerCodeWithCX()
+        @property
+        def s_adj(self):
+            return physical.broadcast.s_adj
+
+    original = MarkerCodeWithCX()
+    original.cx = qec.helpers.cx_from_cz_h(original.cz, original.h)
+    code = qec.loads(qec.dumps(original))
+    assert code.detectors is None and code.observable is None
     compiled = qec.LowerToPhysical(code).emit(circuit, readout=qec.terminal_measure)
     task = physical.GeminiPhysicalSimulator().task(compiled)
     fill = next(
@@ -85,7 +126,9 @@ def test_custom_block_layout_and_raw_readout():
         for s in task.physical_move_kernel.callable_region.walk()
         if isinstance(s, move.Fill)
     )
-    assert tuple(fill.location_addresses) == code.locations[0] + code.locations[1]
+    assert (
+        tuple(fill.location_addresses) == original.locations[0] + original.locations[1]
+    )
     # The second logical bit is zero, the first is one, and both markers are one.
     for shot in task.run(shots=4, with_noise=False).return_values:
         assert [list(block) for block in shot] == [[False, True], [True, True]]
@@ -158,6 +201,80 @@ def test_detector_selection_follows_each_logical_gate():
     # q1 has one Z parity. On q0 we read the data, the parity, then the flipped data.
     assert result.detectors == [[True, False, True, True]] * 4
     assert result.observables == [[False, True]] * 4
+
+
+def test_json_preserves_addresses_and_kirin_methods():
+    class ZonedSteane(qec.Steane7):
+        def __init__(self, zone):
+            self.locations = tuple(
+                tuple(site.replace(zone_id=zone) for site in row)
+                for row in self.locations
+            )
+
+    original = ZonedSteane(2)
+    restored = qec.loads(qec.dumps(original))
+    assert type(restored).__name__ == "ZonedSteane"
+    assert restored.locations == original.locations
+    for name in ("initialize", "initialize_broadcast", "cz", "detectors"):
+        kernel = getattr(original, name)
+        decoded = getattr(restored, name)
+        assert decoded.dialects is kernel.dialects
+        assert decoded.is_structurally_equal(kernel)
+
+
+def test_json_rejects_native_initialization():
+    class NativeCode(MarkerCode):
+        native_initialization = True
+
+    for code in (qec.GeminiSteane7(), NativeCode()):
+        with pytest.raises(ValueError, match="native_initialization"):
+            qec.dumps(code)
+
+
+def test_json_restores_additional_dialect_group():
+    dialects = physical.kernel.add(ir.Dialect("custom_qec"))
+    prepare = MarkerCode.initialize
+
+    class CustomCode(MarkerCode):
+        @dialects(verify=False, inline=False)
+        def initialize(q: Register):
+            prepare(q)
+
+    original = CustomCode()
+    payload = qec.dumps(original)
+    with pytest.raises(ValueError, match="custom_qec"):
+        qec.loads(payload)
+    restored = qec.loads(payload, dialects=dialects)
+    assert restored.initialize.dialects is dialects
+    assert restored.initialize.is_structurally_equal(original.initialize)
+
+
+def test_json_preserves_custom_default_readout():
+    class FlippedReadout(MarkerCode):
+        default_post_processing = qec.Readout(
+            prepare=MarkerCode.x, observable=MarkerCode.observable
+        )
+
+    @squin.kernel
+    def circuit():
+        return squin.broadcast.measure(squin.qalloc(1))
+
+    code = qec.loads(qec.dumps(FlippedReadout()))
+    compiled = qec.LowerToPhysical(code).emit(circuit)
+    result = (
+        physical.GeminiPhysicalSimulator().task(compiled).run(shots=1, with_noise=False)
+    )
+    assert result.observables == [[True]]
+
+
+def test_json_format_and_version():
+    document = json.loads(qec.dumps(MarkerCode()))
+    assert document["format"] == "bloqade.gemini.physical.qec.Microarchitecture"
+    assert document["version"] == "1"
+    assert isinstance(document["kernels"]["initialize"], dict)
+    for field in ("format", "version"):
+        with pytest.raises(ValueError):
+            qec.loads(json.dumps({**document, field: "unknown"}))
 
 
 def test_cx_requires_opt_in_even_with_cz_and_h():

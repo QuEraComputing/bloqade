@@ -13,6 +13,23 @@ from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.gemini import physical
 
 
+def _location_rows(
+    locations: Sequence[Sequence[LocationAddress]],
+) -> tuple[tuple[LocationAddress, ...], ...]:
+    rows = tuple(tuple(row) for row in locations)
+    widths = {len(row) for row in rows}
+    if len(widths) != 1 or 0 in widths:
+        raise ValueError(
+            "Declare at least one block, with the same positive width in every row"
+        )
+    sites = [site for row in rows for site in row]
+    if any(not isinstance(site, LocationAddress) for site in sites):
+        raise TypeError("Each physical site must be a LocationAddress")
+    if len(sites) != len(set(sites)):
+        raise ValueError("Block locations must be distinct across the whole layout")
+    return rows
+
+
 @physical.kernel(verify=False)
 def terminal_measure(blocks: ilist.IList[Register, Any]):
     """Measure all blocks together and return one list of bits per block.
@@ -96,8 +113,18 @@ class Microarchitecture(ABC):
     ------------------------
 
     * `initialize(q)` prepares logical zero in one data register.
+    * If defined, `initialize_broadcast(theta, phi, lam, blocks)` replaces
+      the individual calls to `initialize`. It encodes all data registers
+      together in allocation order. Each angle list contains one U3 angle
+      in radians per register. Qubits without a preparation get zero angles.
+    * Set `native_initialization` to defer the broadcast to a native MOVE
+      initializer when compiling for Gemini. Standalone physical SQuIN
+      kernels still use the reference encoder.
     * A gate takes one or two data registers, with the control first for
       controlled gates. Use the SQuIN gate name, including the `_adj` suffix.
+    * Kernels that apply only SQuIN gates to whole registers can run
+      once on concatenated blocks. Kernels that index a block, allocate
+      ancillas or call other kernels run separately for each operand pair.
     * A gate can allocate fresh ancillas with `physical.qalloc`. The compiler
       chooses their locations. Rotate them into their measurement bases and
       return the register, including any ancillas allocated by subgates.
@@ -155,6 +182,7 @@ class Microarchitecture(ABC):
     uses them only when explicitly passed as `readout=`.
     """
 
+    native_initialization: ClassVar[bool] = False
     locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
     x: ir.Method | None = None
     h: ir.Method | None = None
@@ -169,6 +197,11 @@ class Microarchitecture(ABC):
     @abstractmethod
     def initialize(self) -> ir.Method:
         """Physical kernel that prepares logical zero in one allocated block."""
+
+    @property
+    def initialize_broadcast(self) -> ir.Method | None:
+        """Optional physical kernel that prepares all blocks together."""
+        return None
 
     @property
     def default_post_processing(self) -> Readout:
