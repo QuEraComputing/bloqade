@@ -80,11 +80,10 @@ repr costs up to 17 significant digits per number for no visible return.
 @cache
 def _arch_interactive_script() -> str:
     """Load the packaged browser interactions used by Plotly figures."""
-    return (
-        files("bloqade.gemini.visualize")
-        .joinpath("_arch_interactive.js")
-        .read_text(encoding="utf-8")
-    )
+    resources = files("bloqade.gemini.visualize")
+    script = resources.joinpath("_arch_interactive.js").read_text(encoding="utf-8")
+    styles = resources.joinpath("_arch_interactive.css").read_text(encoding="utf-8")
+    return script.replace("/* controls.css */", styles)
 
 
 def bus_preview_label(move_type: MoveType, zone_id: int | None, bus_id: int) -> str:
@@ -183,6 +182,16 @@ def reset_plotlyjs_state() -> None:
     _plotlyjs_emitted = False
 
 
+def _playback_options(frame_duration_ms: int) -> dict[str, Any]:
+    """Plotly animation settings shared by the Play button and HTML autoplay."""
+    return {
+        "fromcurrent": True,
+        "mode": "immediate",
+        "frame": {"duration": frame_duration_ms, "redraw": True},
+        "transition": {"duration": 0},
+    }
+
+
 class _InteractiveArchFigureMixin:
     """Install architecture interactions in figure HTML methods and displays.
 
@@ -218,6 +227,16 @@ class _InteractiveArchFigureMixin:
         merged.setdefault("responsive", True)
         return merged
 
+    def _apply_playback_defaults(self, options: dict[str, Any]) -> None:
+        """Keep deferred displays and exports in sync with the debugger's Play button."""
+        meta = cast(Any, self).layout.meta
+        debugger = meta.get("bloqadePlotlyDebugger") if isinstance(meta, dict) else None
+        if debugger and "frameDurationMs" in debugger:
+            options.setdefault("auto_play", debugger["autoPlay"])
+            options.setdefault(
+                "animation_opts", _playback_options(debugger["frameDurationMs"])
+            )
+
     def to_html(
         self,
         *args: Any,
@@ -231,6 +250,7 @@ class _InteractiveArchFigureMixin:
         is embedded by default; ``include_plotlyjs="cdn"`` explicitly opts
         into loading a versioned bundle over the network.
         """
+        self._apply_playback_defaults(kwargs)
         scripts = self._interactive_post_scripts(
             post_script, full_html=kwargs.get("full_html", True)
         )
@@ -260,6 +280,7 @@ class _InteractiveArchFigureMixin:
         """
         from plotly.io import write_html
 
+        self._apply_playback_defaults(kwargs)
         write_html(
             self,
             *args,
@@ -715,11 +736,12 @@ class ArchVisualizer:
         temporarily draws that bus as a thicker overlay above other buses.
         Site labels can be toggled with the controls above the plot.
 
-        The site-, word-, and zone-bus multiselectors on the right contain a
-        color-labelled checkbox for every bus. Selections accumulate without a
-        long permanent bus legend. Bus traces are hidden by default to keep
-        large architectures readable; pass ``show_all_buses=True`` or use the
-        selectors to display them. The path-view toggle switches between exact
+        The transport panel groups buses by site, word, and zone and counts
+        visible buses in each group. In narrow views or with the legacy legend
+        enabled, open it with Buses and close it with Escape. Bus traces are
+        hidden by default to keep large architectures readable. Pass
+        ``show_all_buses=True`` or use the selectors to display them.
+        The path-view toggle switches between exact
         architecture paths from :meth:`ArchSpec.get_path` and a less cluttered
         schematic view. The selector panel also supports undo and redo. Clear
         all removes both selected bus traces and click-pinned site previews;
@@ -735,12 +757,11 @@ class ArchVisualizer:
             show_site_ids: Show site identity labels initially. Site identity
                 remains available on hover when labels are hidden.
             show_all_buses: Show all bus paths initially. By default, buses are
-                available from the right-side selectors but hidden to avoid
+                available from the bus selectors but hidden to avoid
                 visual clutter.
-            show_bus_legend: Also show Plotly's legacy bus legend below the
-                right-side selectors. The selectors are the default bus
-                selection interface because the legend is unwieldy for large
-                architectures.
+            show_bus_legend: Also show Plotly's legacy bus legend.
+                The selectors are the default interface because the legend
+                is unwieldy for large architectures.
             path_style: Initial bus-path representation. ``"exact"`` preserves
                 architecture-defined transport waypoints; ``"cartoon"``
                 emphasizes bus connectivity with straight and curved paths.
@@ -754,8 +775,8 @@ class ArchVisualizer:
             theme: Initial color theme. The default is explicit light mode so
                 the figure does not inherit a dark notebook or documentation
                 background.
-            width: Figure width in pixels. The roomy default helps separate the
-                160 sites in the Gemini physical architecture.
+            width: Figure width in pixels. Responsive HTML displays shrink to
+                fit their container and keep this width as an upper bound.
             height: Figure height in pixels.
 
         Returns:
@@ -1118,11 +1139,11 @@ class ArchVisualizer:
             },
             annotations=[
                 {
+                    "name": "laneHint",
                     "text": (
-                        "Use the bus multiselectors at right to show or hide "
-                        f"individual paths; {site_lane_preview} a site to "
-                        "preview every available lane. Export with the "
-                        "figure's write_html() method to retain these controls."
+                        "Click sites to pin or unpin their paths."
+                        if site_lane_preview == "click"
+                        else "Hover over a site to preview its paths."
                     ),
                     "showarrow": False,
                     "xref": "paper",
@@ -1138,6 +1159,7 @@ class ArchVisualizer:
                     "type": "buttons",
                     "direction": "right",
                     "buttons": label_buttons,
+                    "name": "siteLabels",
                     "showactive": False,
                     "x": 0.0,
                     "xanchor": "left",
@@ -1148,6 +1170,7 @@ class ArchVisualizer:
                     "type": "buttons",
                     "direction": "right",
                     "buttons": bus_buttons,
+                    "name": "busVisibility",
                     # Legend selections can diverge from either global state,
                     # so keeping one button highlighted would be misleading.
                     "showactive": False,
@@ -1160,6 +1183,7 @@ class ArchVisualizer:
                     "type": "buttons",
                     "direction": "right",
                     "buttons": path_buttons,
+                    "name": "pathStyle",
                     "active": 0 if path_style == "exact" else 1,
                     "x": 0.72,
                     "xanchor": "left",
@@ -1209,6 +1233,7 @@ class ArchVisualizer:
             plot_bgcolor=theme_colors["plot"],
             uirevision="arch-visualizer",
             meta={
+                "archVisualizerTheme": theme,
                 "archVisualizerBusTraceIndices": bus_trace_indices,
                 "archVisualizerBusControls": bus_controls,
                 "archVisualizerSiteTraceIndex": site_trace_index,

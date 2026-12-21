@@ -11,6 +11,15 @@ figure = ArchVisualizer(get_arch_spec()).plot_interactive()
 figure.show()
 ```
 
+Open **Transport buses** to select individual paths. Each group shows how many
+buses are visible. In a narrow notebook cell, use **Buses** to open the panel
+and **Escape** to close it. **Undo** and **Redo** also work with pinned paths
+when you use `plot_interactive(site_lane_preview="click")`.
+
+In the move debugger, click the plot to focus it. Use the arrow keys to step,
+**Home** and **End** to jump to either end, or click a gate to go to its step.
+Zoom in on dense circuits to reveal individual gate and qubit labels.
+
 ## Supported HTML export
 
 Use the returned figure's **`to_html()`** method to generate HTML with the
@@ -35,6 +44,11 @@ The same export methods apply to debugger figures that include the interactive
 architecture layer. In the debugger, hovering over a site previews its available
 lanes, including when an atom occupies the site. Move the pointer away to clear
 the preview.
+
+Interactive debugger exports start paused. With `interactive=False`, playback
+starts automatically and uses the requested `pause_time`. You can override
+these defaults with `auto_play` and `animation_opts` on the figure's display
+and export methods.
 
 Avoid the module-level `plotly.io.to_html(figure)` and
 `plotly.io.write_html(figure, ...)` functions for these figures. Those functions
@@ -80,3 +94,11 @@ The command also executes controller regression tests with a minimal DOM/Plotly
 event fixture, covering lane previews over empty sites, occupied sites, and
 atoms. These tests do not replace browser integration checks of Plotly's real
 DOM internals.
+
+To exercise the exported controls, resizing, and keyboard navigation in
+Chromium, run the optional browser tests from the repository root.
+
+```bash
+uv run --with playwright playwright install chromium
+uv run --extra atom-vis --with playwright pytest test/gemini/visualize/browser_checks.py
+```

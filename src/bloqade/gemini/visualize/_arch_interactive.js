@@ -26,14 +26,13 @@
   let pendingDebuggerJump = null;
   let previousStepButton = null;
   let nextStepButton = null;
-  let currentPathStyle =
-    (plot.layout.meta || {}).archVisualizerPathStyle || 'exact';
   let highlightPath = null;
   let siteLaneOverlays = [];
   let movePathHoverOverlays = [];
   let activeSiteKey = null;
   const selectedSites = new Map();
   const busCheckboxes = new Map();
+  const busCounts = new Map();
   const busVisibility = busControls.map(
     (control) => plot.data[control.traceIndex].visible === true
   );
@@ -47,10 +46,7 @@
   let atomTooltipActive = false;
   let customPathTooltipActive = false;
 
-  function getPathOverlayLayer() {
-    let layer = plot.querySelector('[data-arch-visualizer-path-overlays]');
-    if (layer !== null && layer.isConnected) return layer;
-
+  function createPathOverlayLayer() {
     // Plotly owns and replaces ``.hoverlayer`` as the pointer moves between
     // points. Keep our paths in the stable upper SVG instead so drawing one
     // site's lanes cannot make subsequent atom/site hover targets disappear.
@@ -59,10 +55,26 @@
     );
     if (upperSvg === undefined) return null;
 
-    layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     layer.setAttribute('data-arch-visualizer-path-overlays', '');
     const infoLayer = upperSvg.querySelector('.infolayer');
     upperSvg.insertBefore(layer, infoLayer);
+    return layer;
+  }
+
+  function getPathOverlayLayer() {
+    let layer = plot.querySelector('[data-arch-visualizer-path-overlays]');
+    if (!layer || !layer.isConnected) layer = createPathOverlayLayer();
+    if (!layer) return null;
+
+    // Unlike the traces, this SVG group spans the entire figure. Clip both
+    // the paths and their hit targets to the current architecture subplot.
+    const {xaxis: x, yaxis: y} = plot._fullLayout;
+    if (!x || !y) return null;
+    const left = x._offset, right = left + x._length;
+    const top = y._offset, bottom = top + y._length;
+    layer.style.clipPath = `polygon(${left}px ${top}px, ${right}px ${top}px, ` +
+      `${right}px ${bottom}px, ${left}px ${bottom}px) view-box`;
     return layer;
   }
 
@@ -125,7 +137,7 @@
     return lanePreviewConnector;
   }
 
-  function showLanePreviewTooltip(event, lanePath) {
+  function showLanePreviewTooltip(event, lanePath, reverse) {
     atomTooltipActive = false;
     customPathTooltipActive = true;
     getLanePreviewConnector().style.display = 'none';
@@ -133,8 +145,8 @@
     tooltip.style.borderColor = 'rgba(100, 116, 139, 0.45)';
     tooltip.textContent =
       `${lanePath.previewLabel}\n` +
-      `source: ${lanePath.source}\n` +
-      `destination: ${lanePath.destination}`;
+      `source: ${reverse ? lanePath.destination : lanePath.source}\n` +
+      `destination: ${reverse ? lanePath.source : lanePath.destination}`;
     tooltip.style.display = 'block';
 
     const plotRect = plot.getBoundingClientRect();
@@ -167,7 +179,7 @@
       (segment.start[1] + segment.end[1]) / 2
     );
     const connectorHeight = 14;
-    const left = centerX - tooltip.offsetWidth / 2;
+    const left = Math.min(centerX - tooltip.offsetWidth / 2, plot.clientWidth - tooltip.offsetWidth - 8);
     const top = centerY - tooltip.offsetHeight - connectorHeight;
     tooltip.style.left = `${Math.max(0, left)}px`;
     tooltip.style.top = `${Math.max(0, top)}px`;
@@ -345,6 +357,7 @@
     const overlayLayer = getPathOverlayLayer();
     if (!overlayLayer) return;
     const drawnPathIndices = new Set();
+    const currentPathStyle = (plot.layout.meta || {}).archVisualizerPathStyle;
 
     customdataValues.forEach((customdata) => {
       if (!customdata || customdata.length < 3) return;
@@ -403,10 +416,10 @@
         hitPath.setAttribute('pointer-events', 'stroke');
         hitPath.style.cursor = 'default';
         hitPath.addEventListener('mouseenter', (event) => {
-          showLanePreviewTooltip(event, lanePath);
+          showLanePreviewTooltip(event, lanePath, reverse);
         });
         hitPath.addEventListener('mousemove', (event) => {
-          showLanePreviewTooltip(event, lanePath);
+          showLanePreviewTooltip(event, lanePath, reverse);
         });
         hitPath.addEventListener('mouseleave', hideLanePreviewTooltip);
         const strokeDasharray = dashPattern(lanePath.dash);
@@ -486,6 +499,7 @@
   }
 
   function siteCustomdataNearPointer(event) {
+    if (event.target?.closest?.('.bq-controls')) return null;
     const siteTrace = plot.data[siteTraceIndex];
     const xAxis = plot._fullLayout.xaxis;
     const yAxis = plot._fullLayout.yaxis;
@@ -494,6 +508,10 @@
     const plotRect = plot.getBoundingClientRect();
     const pointerX = event.clientX - plotRect.left;
     const pointerY = event.clientY - plotRect.top;
+    const inBounds = (x, y) =>
+      x >= xAxis._offset && x <= xAxis._offset + xAxis._length &&
+      y >= yAxis._offset && y <= yAxis._offset + yAxis._length;
+    if (!inBounds(pointerX, pointerY)) return null;
     const hoverRadiusSquared = 14 * 14;
     let nearestCustomdata = null;
     let nearestDistanceSquared = hoverRadiusSquared;
@@ -505,6 +523,7 @@
 
       const siteX = xAxis._offset + xAxis.l2p(x);
       const siteY = yAxis._offset + yAxis.l2p(y);
+      if (!inBounds(siteX, siteY)) continue;
       const dx = siteX - pointerX;
       const dy = siteY - pointerY;
       const distanceSquared = dx * dx + dy * dy;
@@ -556,7 +575,53 @@
     return Boolean(trace && trace.xaxis && trace.xaxis !== 'x');
   }
 
+  function installCircuitSizing() {
+    const index = plot.data.findIndex((trace) =>
+      trace.meta && trace.meta.bloqadeTraceKind === 'circuitGate'
+    );
+    if (index < 0) return;
+    // Keep the unscaled data so zooming in can restore every label and glyph.
+    const {size, symbol} = plot.data[index].marker;
+    const {tickvals, ticktext} = plot.layout.yaxis2;
+    const pitch = (axis) => axis._length / Math.abs(axis.range[1] - axis.range[0]);
+    // A 26px global-pulse diamond is the tallest glyph at native size.
+    const maxHeight = Math.ceil(26 * 1.3);
+    let lastLimit = maxHeight;
+    let lastStride = 1;
+    function resizeCircuit() {
+      const {xaxis2, yaxis2} = plot._fullLayout;
+      if (!xaxis2 || !yaxis2 || !xaxis2._length || !yaxis2._length) return;
+      const row = pitch(yaxis2);
+      const gap = Math.min(row, pitch(xaxis2));
+      // Leave room for a marker outline and at least 14px between wire labels.
+      const limit = Math.max(2, Math.min(maxHeight, Math.floor(gap) - 1));
+      const stride = Math.max(1, Math.ceil(14 / row));
+      // Plotly.update itself emits afterplot, as does every playback frame.
+      if (limit === lastLimit && stride === lastStride) return;
+      lastLimit = limit;
+      lastStride = stride;
+      const keep = (_, i) => i % stride === 0;
+      // Plotly diamonds are about 1.3 times taller than their marker size.
+      const sizes = size.map((original, i) =>
+        Math.min(original, symbol[i] === 'diamond' ? limit / 1.3 : limit)
+      );
+      window.Plotly.update(plot, {
+        'marker.size': [sizes], mode: limit < 18 ? 'markers' : 'markers+text'
+      }, {
+        'yaxis2.tickvals': tickvals.filter(keep),
+        'yaxis2.ticktext': ticktext.filter(keep)
+      }, [index]);
+    }
+    plot.on('plotly_afterplot', () => window.setTimeout(resizeCircuit, 0));
+    window.setTimeout(resizeCircuit, 0);
+  }
+
+  installCircuitSizing();
+
   function setCurrentDebuggerStep(index) {
+    if (index !== currentDebuggerStep && (atomTooltipActive || customPathTooltipActive)) {
+      clearCustomTooltip();
+    }
     currentDebuggerStep = index;
     if (!interactiveDebugger) return;
     previousStepButton.disabled = index === 0;
@@ -715,6 +780,10 @@
       const checkbox = busCheckboxes.get(control.traceIndex);
       if (checkbox) checkbox.checked = busVisibility[index];
     });
+    busCounts.forEach(({count, controls}) => {
+      const active = controls.filter((item) => busCheckboxes.get(item.traceIndex).checked);
+      count.textContent = `${active.length} / ${controls.length}`;
+    });
   }
 
   function setDebuggerSlider(frameIndex, force = false) {
@@ -793,20 +862,174 @@
     });
   }
 
+  // The SVG menu row has fixed anchors, so labels collide in narrow cells.
+  // Use the figure's own commands in a wrapping, keyboard-accessible toolbar.
+  // Keep the SVG menus in the figure for renderers without this controller.
+  function installToolbar(panel) {
+    const menus = new Map();
+    const layout = {};
+    (plot.layout.updatemenus || []).forEach((menu, index) => {
+      if (!['siteLabels', 'busVisibility', 'pathStyle', 'playback'].includes(menu.name)) return;
+      menus.set(menu.name, menu.buttons);
+      layout[`updatemenus[${index}].visible`] = false;
+    });
+    if (!menus.has('siteLabels')) return;
+    const hint = (plot.layout.annotations || []).findIndex((item) => item.name === 'laneHint');
+    if (hint >= 0) layout[`annotations[${hint}].visible`] = false;
+
+    const style = document.createElement('style');
+    style.textContent = `/* controls.css */`;
+    plot.appendChild(style);
+    plot.setAttribute('data-bloqade-view', plot.layout.meta.archVisualizerTheme);
+    plot.style.setProperty('--bq-paper', plot.layout.paper_bgcolor);
+    plot.style.setProperty('--bq-text', plot.layout.font.color);
+    const toolbar = document.createElement('div');
+    toolbar.className = 'bq-controls bq-toolbar';
+    toolbar.setAttribute('role', 'group');
+    toolbar.setAttribute('aria-label', 'View controls');
+    plot.appendChild(toolbar);
+    const group = () => {
+      const row = document.createElement('div');
+      row.className = 'bq-group';
+      toolbar.appendChild(row);
+      return row;
+    };
+
+    if (menus.has('playback')) {
+      const playback = group();
+      for (const command of menus.get('playback')) {
+        const button = controlButton(playback, command.label, command.label, (event) => {
+          window.Plotly.animate(plot, ...command.args).catch(() => {});
+          // Resume arrow navigation after a pointer click. Keyboard activation
+          // keeps focus on the control so Tab and Space still work as expected.
+          if (event.detail > 0) plot.focus({preventScroll: true});
+        });
+        if (command === menus.get('playback')[0]) button.className = 'bq-play';
+      }
+    }
+
+    const paths = group();
+    const pathButtons = (menus.get('pathStyle') || []).map((command) => {
+      const button = controlButton(paths, command.label, command.label, () => {
+        window.Plotly.update(plot, ...command.args);
+      });
+      button.disabled = !busControls.length;
+      return button;
+    });
+    const labelButton = controlButton(toolbar, 'Site labels', 'Show site labels', () => {
+      const command = menus.get('siteLabels')[labelsVisible() ? 0 : 1];
+      window.Plotly.restyle(plot, ...command.args);
+    });
+    function labelsVisible() {
+      return (plot.data[siteTraceIndex].text || []).some(Boolean);
+    }
+    function syncViewControls() {
+      labelButton.setAttribute('aria-pressed', String(labelsVisible()));
+      const cartoon = plot.layout.meta.archVisualizerPathStyle === 'cartoon';
+      pathButtons.forEach((button, index) => {
+        button.setAttribute('aria-pressed', String(index === (cartoon ? 1 : 0)));
+      });
+    }
+    syncViewControls();
+    plot.on('plotly_afterplot', syncViewControls);
+
+    const toggle = controlButton(toolbar, 'Buses', 'Transport buses', () => {
+      showPanel(panel.hidden);
+      if (!panel.hidden) panel.focus({preventScroll: true});
+    });
+    panel.tabIndex = -1;
+    // WebKit doesn't focus clicked buttons. Keep Escape scoped to this plot.
+    panel.addEventListener('click', () => {
+      if (!toggle.hidden && !panel.contains(document.activeElement)) {
+        panel.focus({preventScroll: true});
+      }
+    });
+    function showPanel(open) {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (!open) clearHighlight();
+    }
+    plot.addEventListener('pointerdown', (event) => {
+      if (!toggle.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) {
+        showPanel(false);
+      }
+    }, true);
+    plot.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !toggle.hidden && !panel.hidden) {
+        showPanel(false);
+        toggle.focus({preventScroll: true});
+      }
+    });
+    const help = document.createElement('span');
+    help.className = 'bq-hint';
+    help.textContent = interactiveDebugger
+      ? '← → Step   ·   Home / End Jump'
+      : siteLanePreviewMode === 'click' ? 'Click sites to pin paths' : 'Hover over a site to preview paths';
+    toolbar.appendChild(help);
+
+    const responsive = plot._context.responsive;
+    if (responsive && plot.layout.width) {
+      // Plotly.py wraps its 100%-wide graph div in a fixed-width export div.
+      // Older versions set the pixel width directly on the graph div.
+      const container = plot.style.width === '100%' ? plot.parentElement : plot;
+      container.style.maxWidth = '100%';
+    }
+    const legend = plot._fullLayout.showlegend;
+    let lastWidth, lastTop, lastCompact;
+    function fitFigure() {
+      const width = plot.clientWidth;
+      if (!width || !plot.isConnected) return;
+      const compact = width < 940 || legend;
+      if (compact !== lastCompact) {
+        lastCompact = compact;
+        toggle.hidden = !compact;
+        showPanel(!compact);
+      }
+      help.hidden = width < 780;
+      toolbar.style.right = compact ? '16px' : '260px';
+      const top = toolbar.offsetTop + toolbar.offsetHeight + 16;
+      if (width === lastWidth && top === lastTop) return;
+      lastWidth = width;
+      lastTop = top;
+      panel.style.top = (compact ? top - 12 : toolbar.offsetTop) + 'px';
+      panel.style.maxHeight = Math.max(100, plot.clientHeight - top - 8) + 'px';
+      Object.assign(layout, {
+        width, 'margin.t': top, 'margin.r': compact ? 22 : 262,
+        'margin.l': width < 550 ? 48 : 64,
+        'title.y': 0.985, 'title.yanchor': 'top', 'title.x': 16 / width,
+        'title.font.size': width < 550 ? 14 : 18
+      });
+      window.Plotly.relayout(plot, layout);
+    }
+    fitFigure();
+    if (window.ResizeObserver) {
+      const observer = new window.ResizeObserver(fitFigure);
+      observer.observe(plot);
+      observer.observe(toolbar);
+    }
+  }
+
+  function controlButton(parent, label, title, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.addEventListener('click', onClick);
+    parent.appendChild(button);
+    return button;
+  }
+
   function installBusMultiselectors() {
     if (plot.querySelector('[data-arch-visualizer-bus-selectors]')) return;
 
     plot.style.position = 'relative';
     const panel = document.createElement('div');
     panel.setAttribute('data-arch-visualizer-bus-selectors', '');
-    panel.style.position = 'absolute';
-    panel.style.top = '92px';
-    panel.style.right = '12px';
-    panel.style.width = '236px';
-    panel.style.zIndex = '1001';
-    panel.style.color = plot.layout.font.color;
-    panel.style.fontFamily = plot.layout.font.family || 'Arial, sans-serif';
-    panel.style.fontSize = '12px';
+    panel.className = 'bq-controls';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Transport buses';
+    panel.appendChild(heading);
 
     const groups = [
       ['site', 'Site Buses'],
@@ -815,36 +1038,17 @@
     ];
 
     const historyControls = document.createElement('div');
-    historyControls.style.display = 'grid';
-    historyControls.style.gridTemplateColumns = '1fr 1fr';
-    historyControls.style.gap = '6px';
-    historyControls.style.marginBottom = '8px';
-
-    function historyButton(label, title, onClick) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = label;
-      button.title = title;
-      button.setAttribute('aria-label', title);
-      button.style.padding = '6px 8px';
-      button.style.cursor = 'pointer';
-      button.style.color = plot.layout.font.color;
-      button.style.background = plot.layout.paper_bgcolor;
-      button.style.border = '1px solid rgba(100, 116, 139, 0.45)';
-      button.style.borderRadius = '4px';
-      button.addEventListener('click', onClick);
-      historyControls.appendChild(button);
-      return button;
-    }
-
-    undoPreviewButton = historyButton(
-      'Undo',
-      'Undo bus or lane visibility change',
+    historyControls.className = 'bq-actions';
+    controlButton(historyControls, 'Show all', 'Show all buses',
+      () => setAllBusPreviews(true, true)).disabled = !busControls.length;
+    controlButton(historyControls, 'Clear', 'Clear all buses',
+      () => setAllBusPreviews(false, true));
+    undoPreviewButton = controlButton(
+      historyControls, 'Undo', 'Undo bus or lane visibility change',
       () => restorePreviewState(previewHistoryIndex - 1)
     );
-    redoPreviewButton = historyButton(
-      'Redo',
-      'Redo bus or lane visibility change',
+    redoPreviewButton = controlButton(
+      historyControls, 'Redo', 'Redo bus or lane visibility change',
       () => restorePreviewState(previewHistoryIndex + 1)
     );
     panel.appendChild(historyControls);
@@ -852,26 +1056,14 @@
     groups.forEach(([kind, heading]) => {
       const controls = busControls.filter((control) => control.kind === kind);
       const details = document.createElement('details');
-      details.style.marginBottom = '8px';
-
       const summary = document.createElement('summary');
       summary.textContent = heading;
-      summary.style.cursor = 'pointer';
-      summary.style.padding = '7px 9px';
-      summary.style.background = plot.layout.paper_bgcolor;
-      summary.style.border = '1px solid rgba(100, 116, 139, 0.45)';
-      summary.style.borderRadius = '4px';
-      summary.style.userSelect = 'none';
+      const count = document.createElement('span');
+      summary.appendChild(count);
+      busCounts.set(kind, {count, controls});
       details.appendChild(summary);
 
       const options = document.createElement('div');
-      options.style.maxHeight = '235px';
-      options.style.overflowY = 'auto';
-      options.style.padding = '6px 7px';
-      options.style.background = plot.layout.paper_bgcolor;
-      options.style.border = '1px solid rgba(100, 116, 139, 0.35)';
-      options.style.borderTop = '0';
-
       if (!controls.length) {
         const empty = document.createElement('div');
         empty.textContent = `No ${heading.toLowerCase()}`;
@@ -882,12 +1074,7 @@
 
       controls.forEach((control) => {
         const label = document.createElement('label');
-        label.style.display = 'flex';
-        label.style.alignItems = 'center';
-        label.style.gap = '7px';
-        label.style.padding = '4px 2px';
-        label.style.cursor = 'pointer';
-        label.title = `${heading.slice(0, -2)} ID ${control.busId}`;
+        label.title = control.label;
         label.addEventListener('mouseenter', () => drawHighlight(control.traceIndex));
         label.addEventListener('mouseleave', clearHighlight);
 
@@ -897,10 +1084,7 @@
           (candidate) => candidate.traceIndex === control.traceIndex
         );
         checkbox.checked = busVisibility[controlIndex];
-        checkbox.setAttribute(
-          'aria-label',
-          `${heading.slice(0, -2)} ID ${control.busId}`
-        );
+        checkbox.setAttribute('aria-label', control.label);
         checkbox.addEventListener('change', () => {
           const mutationVersion = ++previewMutationVersion;
           if (controlIndex >= 0) {
@@ -923,15 +1107,10 @@
 
         const swatch = document.createElement('span');
         swatch.setAttribute('data-arch-visualizer-bus-color', control.color);
-        swatch.style.display = 'inline-block';
-        swatch.style.width = '12px';
-        swatch.style.height = '12px';
-        swatch.style.flex = '0 0 12px';
-        swatch.style.borderRadius = '50%';
         swatch.style.background = control.color;
 
         const text = document.createElement('span');
-        text.textContent = `ID ${control.busId} · ${control.label}`;
+        text.textContent = control.label;
 
         label.appendChild(checkbox);
         label.appendChild(swatch);
@@ -943,11 +1122,19 @@
       panel.appendChild(details);
     });
 
+    installToolbar(panel);
     plot.appendChild(panel);
+    syncBusCheckboxes();
     plot.on('plotly_restyle', function () {
       const mutationVersion = previewMutationVersion;
       window.setTimeout(() => {
         if (mutationVersion !== previewMutationVersion) return;
+        // The optional Plotly legend can change several traces at once.
+        // Record the final state once, including changes made outside the panel.
+        busControls.forEach((control, index) => {
+          busVisibility[index] = plot.data[control.traceIndex].visible === true;
+        });
+        commitPreviewState();
         syncBusCheckboxes();
         if (siteLanePreviewMode === 'click' && selectedSites.size) {
           redrawSelectedSiteLaneOverlays();
@@ -1008,20 +1195,22 @@
         event.target === nextStepButton;
       if (event.target !== plot && !onStepButton) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const stepDelta = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-        ? -1
-        : event.key === 'ArrowRight' || event.key === 'ArrowDown'
-          ? 1
-          : 0;
-      if (stepDelta === 0) return;
+      let nextStep;
+      switch (event.key) {
+        case 'Home': nextStep = 0; break;
+        case 'End': nextStep = debuggerFrameNames.length - 1; break;
+        case 'ArrowLeft':
+        case 'ArrowUp': nextStep = Math.max(0, currentDebuggerStep - 1); break;
+        case 'ArrowRight':
+        case 'ArrowDown':
+          nextStep = Math.min(debuggerFrameNames.length - 1, currentDebuggerStep + 1);
+          break;
+        default: return;
+      }
 
       event.preventDefault();
       // At an endpoint the focused button may disable itself during the jump.
       if (onStepButton) plot.focus({preventScroll: true});
-      const nextStep = Math.min(
-        Math.max(currentDebuggerStep + stepDelta, 0),
-        debuggerFrameNames.length - 1
-      );
       jumpToDebuggerStep(nextStep);
     });
   }
@@ -1061,47 +1250,19 @@
     }, true);
   }
 
-  plot.addEventListener('mousemove', function (event) {
-    if (!atomTooltipActive) return;
-    const nearbySite = siteCustomdataNearPointer(event);
-    if (atomHoverTargetForSite(nearbySite)) return;
-
+  function clearCustomTooltip() {
     atomTooltipActive = false;
     hideLanePreviewTooltip();
     const plotlyHoverLayer = plot.querySelector('.hoverlayer');
     if (plotlyHoverLayer) plotlyHoverLayer.style.display = '';
+  }
+  plot.addEventListener('mousemove', function (event) {
+    if (!atomTooltipActive) return;
+    const nearbySite = siteCustomdataNearPointer(event);
+    if (atomHoverTargetForSite(nearbySite)) return;
+    clearCustomTooltip();
   });
-  plot.addEventListener('mouseleave', function () {
-    atomTooltipActive = false;
-    hideLanePreviewTooltip();
-  });
-
-  // Handle custom overlay state from the native pointer click. Plotly's
-  // ``plotly_buttonclicked`` event is not emitted consistently after every
-  // animation/restyle, while the SVG update-menu button always receives this
-  // DOM event. Plotly's configured button method still updates trace data.
-  plot.addEventListener('click', function (event) {
-    const target = event.target;
-    const button = target && target.closest
-      ? target.closest('g.updatemenu-button')
-      : null;
-    if (!button) return;
-
-    const label = (button.textContent || '').trim();
-    if (label === 'Clear all buses') {
-      setAllBusPreviews(false, true);
-    } else if (label === 'Show all buses') {
-      setAllBusPreviews(true, true);
-    } else if (label === 'Exact paths' || label === 'Cartoon paths') {
-      currentPathStyle = label === 'Cartoon paths' ? 'cartoon' : 'exact';
-      // A path-style update replaces Plotly's upper SVG. Redraw previews only
-      // after that update finishes so they land in the replacement layer.
-      clearSiteLaneOverlays();
-      if (siteLanePreviewMode === 'click' && selectedSites.size) {
-        window.setTimeout(redrawSelectedSiteLaneOverlays, 0);
-      }
-    }
-  }, true);
+  plot.addEventListener('mouseleave', clearCustomTooltip);
 
   plot.on('plotly_afterplot', function () {
     window.setTimeout(() => {
@@ -1193,11 +1354,6 @@
     }
   });
   plot.on('plotly_relayout', function () {
-    const layoutPathStyle =
-      (plot.layout.meta || {}).archVisualizerPathStyle;
-    if (layoutPathStyle === 'exact' || layoutPathStyle === 'cartoon') {
-      currentPathStyle = layoutPathStyle;
-    }
     clearHighlight();
     clearSiteLaneOverlays();
     clearMovePathHoverOverlays();

@@ -234,7 +234,7 @@ def test_initialize_is_one_step_without_a_kernel(arch_spec: ArchSpec) -> None:
     steps = collect_debug_steps(initialize_program, arch_spec)
 
     assert _kinds(steps) == ["Load", "Fill", "PhysicalInitialize"]
-    assert all(step.moves is None for step in steps)
+    assert all(step.moves == () for step in steps)
 
 
 def test_initialize_steps_through_the_kernel(steps: list[DebugStep]) -> None:

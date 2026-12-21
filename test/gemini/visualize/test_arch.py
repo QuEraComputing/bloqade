@@ -322,7 +322,7 @@ def test_plot_interactive_html_highlights_hovered_bus(
     assert "data-arch-visualizer-bus-selectors" in html
     assert "data-arch-visualizer-bus-color" in html
     assert "checkbox.type = 'checkbox'" in html
-    assert "text.textContent = `ID ${control.busId} · ${control.label}`" in html
+    assert "text.textContent = control.label" in html
     assert "archVisualizerSiteLanePathRefs" in html
     assert "stroke-opacity', '0.42'" in html
     assert "data-arch-visualizer-path-overlays" in html
@@ -620,8 +620,8 @@ def test_plot_interactive_controls_can_show_and_clear_all_bus_previews(
     assert show_button.method == "restyle"
     assert "setAllBusPreviews(false, true)" in html
     assert "setAllBusPreviews(true, true)" in html
-    assert "target.closest('g.updatemenu-button')" in html
-    assert "plot.on('plotly_buttonclicked'" not in html
+    assert "data-bloqade-view" in html
+    assert "/* controls.css */" not in html
     assert "syncBusCheckboxes()" in html
     assert "selectedSites.clear()" in html
     assert "clearSiteLaneOverlays()" in html

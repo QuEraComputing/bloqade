@@ -225,6 +225,15 @@ def test_debugger_figure_hosts_a_step_synced_circuit_panel(
     assert "jumpToDebuggerStep" in html
 
 
+@pytest.mark.parametrize("height", [200, 230])
+def test_short_debugger_reserves_space_for_both_panels(
+    plotly, compiled_program, height
+) -> None:
+    figure = plotly_debug.plotly_debugger(*compiled_program, height=height, show=False)
+    layout = cast(Any, figure).layout
+    assert 0 < layout.yaxis.domain[1] < layout.yaxis2.domain[0] < 1
+
+
 def test_debugger_figure_can_omit_the_circuit_panel(plotly, compiled_program) -> None:
     mt, arch_spec = compiled_program
 

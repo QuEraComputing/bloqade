@@ -39,7 +39,7 @@ def _plotly() -> Any:
 
 
 def gate_parameter_names(statement: ir.Statement) -> tuple[str, ...]:
-    if isinstance(statement, (move.LocalR, move.GlobalR)):
+    if isinstance(statement, (move.LocalR, move.StarR, move.GlobalR)):
         return ("axis_angle", "rotation_angle")
     if isinstance(statement, (move.LocalRz, move.StarRz, move.GlobalRz)):
         return ("rotation_angle",)
@@ -53,7 +53,7 @@ def gate_description(step: DebugStep) -> str:
         return f"{type(step.statement).__name__}(zones={zones})"
 
     parameters = ", ".join(
-        f"{name}={value!r}"
+        f"{name}={'?' if value is None else repr(value)}"
         for name, value in zip(
             gate_parameter_names(step.statement),
             step.parameter_values,
@@ -76,6 +76,8 @@ class CircuitColumn:
 
 
 def _gate_kind_and_label(statement: ir.Statement) -> tuple[GateKind, str] | None:
+    if isinstance(statement, move.StarR):
+        return "local_r", "R*"
     if isinstance(statement, move.LocalR):
         return "local_r", "R"
     if isinstance(statement, move.GlobalR):
@@ -129,7 +131,7 @@ def circuit_columns(
         kind, label = kind_and_label
         pairs: tuple[tuple[int, int], ...] = ()
 
-        if isinstance(statement, (move.LocalR, move.LocalRz, move.StarRz)):
+        if isinstance(statement, (move.LocalR, move.StarR, move.LocalRz, move.StarRz)):
             qubit_ids = _qubits_at(step, statement.location_addresses)
         elif isinstance(statement, (move.GlobalR, move.GlobalRz)):
             qubit_ids = tuple(sorted(step.state.data.qubit_to_locations))
@@ -337,7 +339,7 @@ def circuit_static_traces(
                 gate_text.append(column.label)
                 gate_symbol.append("square")
                 gate_size.append(22)
-                role_text = "local pulse"
+                role_text = "measurement" if column.kind == "measure" else "local pulse"
             gate_color.append(colors[_color_key(column.kind)])
             gate_customdata.append([*base, qubit_id, role_text])
 

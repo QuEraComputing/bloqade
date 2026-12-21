@@ -6,13 +6,14 @@ from abc import ABC
 from enum import Enum
 from types import MappingProxyType
 from typing import Any
-from functools import cached_property
+from functools import cache, cached_property
 from dataclasses import dataclass
 from collections.abc import Callable, Sequence
 
 import numpy as np
 from kirin import ir
 from matplotlib import pyplot as plt, colormaps
+from kirin.analysis import const
 from kirin.dialects import py
 from matplotlib.axes import Axes
 from scipy.interpolate import interp1d
@@ -69,14 +70,14 @@ class DebugStep:
     statement: ir.Statement
     state: AtomState
     title: str
-    parameter_values: tuple[float | int, ...] = ()
+    parameter_values: tuple[float | int | None, ...] = ()
+    """Gate operands in order, with ``None`` for an unresolved angle."""
     moves: tuple[MovePath, ...] | None = None
     """Routes the atoms took to reach ``state``.
 
-    ``None``, the default, means the lanes recorded in ``state``. A step that
-    does not come from a statement of the move program sets them explicitly:
-    the steps a ``move.PhysicalInitialize`` expands to move atoms where the
-    architecture has no lane.
+    ``None``, the default, means the lanes recorded in ``state``. Stationary
+    steps use an empty tuple even if the state retains lanes from an earlier
+    move. Initialization steps can supply explicit paths without a lane.
     """
 
 
@@ -87,12 +88,13 @@ class _PendingStep:
     statement: ir.Statement
     state: AtomState
     text: str
-    parameter_values: tuple[float | int, ...] = ()
+    parameter_values: tuple[float | int | None, ...] = ()
     moves: tuple[MovePath, ...] | None = None
 
 
-def _statement_text(name: str, values: Sequence[float | int]) -> str:
-    return f"{name}({', '.join(map(str, values))})"
+def _statement_text(name: str, values: Sequence[float | int | None]) -> str:
+    parameters = ", ".join("?" if value is None else str(value) for value in values)
+    return f"{name}({parameters})"
 
 
 def collect_debug_steps(
@@ -116,23 +118,28 @@ def collect_debug_steps(
     """
     frame, _ = AtomInterpreter(mt.dialects, arch_spec=arch_spec).run(mt)
 
-    def parameter_values(statement: ir.Statement) -> tuple[float | int, ...]:
-        """Resolve numeric operands from the completed interpreter frame.
+    @cache
+    def constants() -> const.Frame:
+        # The atom interpreter doesn't evaluate calls such as the physical
+        # STAR angle transform. Only run constant propagation if we need it.
+        return const.Propagate(mt.dialects).run_no_raise(mt)[0]
 
-        Reading operands from the frame also handles values produced by
-        folded expressions or forwarded through SSA values, rather than only
-        direct ``py.Constant`` results encountered during the IR walk.
-        """
-        return tuple(
-            result.value
-            for result in frame.get_values(statement.args)
-            if isinstance(result, Value) and isinstance(result.value, (float, int))
-        )
+    def parameter(value: ir.SSAValue) -> float | int | None:
+        result = frame.get(value)
+        if isinstance(result, Value) and isinstance(result.value, (float, int)):
+            return result.value
+        fact = constants().entries.get(value)
+        if isinstance(fact, const.Value) and isinstance(fact.data, (float, int)):
+            return fact.data
+        return None
 
     def statement_step(statement: ir.Statement, state: AtomState) -> _PendingStep:
-        values = parameter_values(statement)
+        # The first operand is the current state. Keep a slot for every
+        # angle even when an earlier operand is still symbolic.
+        values = tuple(parameter(arg) for arg in statement.args[1:])
         text = _statement_text(type(statement).__name__, values)
-        return _PendingStep(statement, state, text, values)
+        moves = None if isinstance(statement, move.Move) else ()
+        return _PendingStep(statement, state, text, values, moves)
 
     def initialize_steps(
         statement: ir.Statement, state: AtomState
@@ -155,10 +162,11 @@ def collect_debug_steps(
     pending: list[_PendingStep] = []
     for statement in mt.callable_region.walk():
         results = frame.get_values(statement.results)
-        if isinstance(statement, move.EndMeasure):
+        if isinstance(statement, (move.EndMeasure, move.Measure)):
             current_state = frame.get(statement.current_state)
             if isinstance(current_state, AtomState):
                 pending.append(statement_step(statement, current_state))
+            continue
         match results:
             case (AtomState() as state,):
                 expanded = initialize_steps(statement, state)

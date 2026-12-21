@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import sys
+import json
 from io import BytesIO
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -23,6 +23,7 @@ from bloqade.lanes.bytecode._native import (
     LocationAddress as RustLocAddr,
 )
 from bloqade.lanes.bytecode.encoding import Direction, SiteLaneAddress
+from bloqade.lanes.rewrite.transversal import steane_star_theta
 from bloqade.lanes.analysis.atom.atom_state_data import AtomStateData
 
 from bloqade.gemini.visualize import plotly_debug
@@ -107,6 +108,8 @@ def test_build_debugger_figure_has_clickable_step_slider(
     assert figure.layout.meta["bloqadePlotlyDebugger"] == {
         "stepCount": 1,
         "frameCount": 1,
+        "frameDurationMs": 500,
+        "autoPlay": False,
         "frameNames": ["step-0"],
         "routeTraceCount": 1,
         "architectureTraceCount": 2,
@@ -237,6 +240,111 @@ def test_collect_debug_steps_resolves_global_gate_parameters_from_frame(
 
     assert global_step.parameter_values == (0.125, -0.5)
     assert global_step.title.endswith("GlobalR(0.125, -0.5)")
+
+
+def test_star_r_highlights_only_its_target_and_has_a_circuit_column(
+    plotly, small_arch_spec: ArchSpec
+) -> None:
+    _, lane = _state_at(small_arch_spec, moved=False)
+    source, target = small_arch_spec.get_endpoints(lane)
+
+    @kernel
+    def star_program():
+        state = move.fill(move.load(), location_addresses=(source, target))
+        move.star_r(
+            state, 0.125, 0.1, location_addresses=(target,), qubit_indices=(0, 2, 4)
+        )
+
+    figure = plotly_debug.build_plotly_debugger_figure(
+        star_program,
+        small_arch_spec,
+        interactive=True,
+        pause_time=0.5,
+        atom_marker="o",
+        theme="light",
+        height=600,
+    )
+    gate, atoms = cast(Any, figure.frames[-1].data)[-2:]
+    assert gate.name == "StarR"
+    assert list(gate.x) == [small_arch_spec.get_position(target)[0]]
+    assert atoms.customdata[0][6] == ""
+    assert "StarR(axis_angle=0.125, rotation_angle=0.1)" in atoms.customdata[1][6]
+    gates = next(
+        trace for trace in cast(Any, figure.data) if trace.name == "Circuit gates"
+    )
+    assert list(gates.text) == ["R*"]
+    assert gates.customdata[0][3] == 1
+
+
+def test_compiled_and_unbound_angles_keep_their_operand_positions(
+    small_arch_spec: ArchSpec,
+) -> None:
+    @kernel(fold=False)
+    def angle_program(axis: float):
+        state = move.fill(
+            move.load(), location_addresses=(move.LocationAddress(0, 0, 0),)
+        )
+        state = move.local_rz(
+            state,
+            steane_star_theta(0.125),
+            location_addresses=(move.LocationAddress(0, 0, 0),),
+        )
+        move.global_r(state, axis, 0.25)
+
+    steps = plotly_debug.collect_debug_steps(angle_program, small_arch_spec)
+    local_gate, global_gate = plotly_debug.circuit_columns(steps, small_arch_spec)
+    assert steps[-2].parameter_values == pytest.approx((steane_star_theta(0.125),))
+    assert "rotation_angle=" in local_gate.description
+    assert global_gate.description == "GlobalR(axis_angle=?, rotation_angle=0.25)"
+
+
+@pytest.mark.parametrize("lowered", [False, True])
+def test_gate_and_measurement_do_not_repeat_transport(
+    plotly, small_arch_spec: ArchSpec, lowered: bool
+) -> None:
+    _, lane = _state_at(small_arch_spec, moved=False)
+
+    @kernel
+    def transport():
+        state = move.fill(
+            move.load(), location_addresses=(move.LocationAddress(0, 0, 0),)
+        )
+        state = move.move(state, lanes=(lane,))
+        state = move.global_rz(state, 0.125)
+        move.end_measure(state, zone_addresses=(move.ZoneAddress(0),))
+
+    if not lowered:
+        # The stack-move frontend emits a two-result Measure before lowering.
+        end = next(
+            s
+            for s in transport.callable_region.walk()
+            if isinstance(s, move.EndMeasure)
+        )
+        move.Measure(
+            end.current_state, zone_addresses=end.zone_addresses
+        ).insert_before(end)
+        end.delete()
+
+    figure = plotly_debug.build_plotly_debugger_figure(
+        transport,
+        small_arch_spec,
+        interactive=True,
+        pause_time=0.5,
+        atom_marker="o",
+        theme="light",
+        height=600,
+    )
+    frames = cast(Any, figure.frames)
+    assert len(frames) == 5
+    assert [f.data[0].visible for f in frames] == [False, False, True, False, False]
+    expected = "EndMeasure" if lowered else "Measure"
+    assert frames[-1].data[-2].name == expected
+    assert f"{expected}(zones=(0,))" in frames[-1].data[-1].customdata[0][6]
+    assert figure.layout.meta["bloqadePlotlyDebugger"]["circuitStepColumns"] == [3, 4]
+    gates = next(
+        trace for trace in cast(Any, figure.data) if trace.name == "Circuit gates"
+    )
+    assert gates.customdata[-1][4] == "measurement"
 
 
 def test_end_measure_is_a_distinct_zone_wide_debug_step(
@@ -441,70 +549,90 @@ def test_noninteractive_figure_hides_controls(
     )
 
 
-def test_show_plotly_debugger_uses_browser_outside_jupyter(monkeypatch) -> None:
-    figure = MagicMock()
-    monkeypatch.setattr(plotly_debug, "_in_jupyter_kernel", lambda: False)
+@pytest.fixture
+def playback_kernel():
+    @kernel
+    def program():
+        state = move.load()
+        move.fill(state, location_addresses=(move.LocationAddress(0, 0, 0),))
 
-    plotly_debug._show_plotly_debugger(
-        figure,
-        renderer=None,
-        auto_play=True,
-        frame_duration_ms=25,
-    )
-
-    assert figure.show.call_args.kwargs["renderer"] == "browser"
-    assert figure.show.call_args.kwargs["config"]["scrollZoom"] is True
+    return program
 
 
-def test_show_plotly_debugger_uses_default_renderer_in_jupyter(monkeypatch) -> None:
-    figure = MagicMock()
-    monkeypatch.setattr(plotly_debug, "_in_jupyter_kernel", lambda: True)
-
-    plotly_debug._show_plotly_debugger(
-        figure,
-        renderer=None,
-        auto_play=False,
-        frame_duration_ms=100,
-    )
-
-    assert figure.show.call_args.kwargs["renderer"] is None
-
-
-def test_plotly_debugger_displays_and_returns_none(
-    monkeypatch, small_arch_spec: ArchSpec
+@pytest.mark.parametrize("interactive", [True, False])
+def test_debugger_html_preserves_playback(
+    plotly, small_arch_spec: ArchSpec, playback_kernel, interactive, tmp_path
 ) -> None:
-    figure = MagicMock()
-    show_figure = MagicMock()
-    monkeypatch.setattr(
-        plotly_debug, "build_plotly_debugger_figure", lambda *_args, **_kwargs: figure
+    figure = plotly_debug.plotly_debugger(
+        playback_kernel,
+        small_arch_spec,
+        interactive=interactive,
+        pause_time=0.375,
+        show=False,
     )
-    monkeypatch.setattr(plotly_debug, "_show_plotly_debugger", show_figure)
+    assert figure is not None and len(figure.frames) >= 2
+    options = dict(include_plotlyjs=False, div_id="demo")
+    output = tmp_path / "debugger.html"
+    figure.write_html(output, **options)
+    play = "Plotly.animate('demo', null"
+    for html in (figure.to_html(**options), output.read_text(encoding="utf-8")):
+        if interactive:
+            assert play not in html
+        else:
+            assert play + ", " in html
+            animation = html.split(play + ", ", 1)[1].split(");", 1)[0]
+            assert json.loads(animation)["frame"]["duration"] == 375
 
-    result = plotly_debug.plotly_debugger(MagicMock(), small_arch_spec)
+    assert play not in figure.to_html(**options, auto_play=False)
+    html = figure.to_html(**options, auto_play=True, animation_opts={"mode": "next"})
+    assert play + ', {"mode": "next"}' in html
+
+
+def test_debugger_recognizes_hosted_jupyter_shell(
+    plotly, small_arch_spec: ArchSpec, playback_kernel
+) -> None:
+    base = type("ZMQInteractiveShell", (), {})
+    hosted_shell = type("HostedKernelShell", (base,), {})()
+    with (
+        patch("IPython.core.getipython.get_ipython", return_value=hosted_shell),
+        patch("bloqade.gemini.visualize.arch.PLOTLYJS_MODE", False),
+        patch("IPython.display.display") as display,
+        patch("plotly.io._base_renderers.open_html_in_browser") as open_browser,
+    ):
+        plotly_debug.plotly_debugger(playback_kernel, small_arch_spec)
+
+    assert not open_browser.called
+    assert "Plotly.addFrames(" in display.call_args.args[0].data
+    assert "Plotly.animate('" not in display.call_args.args[0].data
+
+
+def test_plotly_debugger_defaults_to_browser_outside_jupyter(
+    plotly, small_arch_spec: ArchSpec, playback_kernel
+) -> None:
+    with (
+        patch("IPython.core.getipython.get_ipython", return_value=None),
+        patch("plotly.io._base_renderers.open_html_in_browser") as open_browser,
+    ):
+        result = plotly_debug.plotly_debugger(playback_kernel, small_arch_spec)
 
     assert result is None
-    show_figure.assert_called_once_with(
-        figure,
-        renderer=None,
-        auto_play=False,
-        frame_duration_ms=1000,
-    )
+    html = open_browser.call_args.args[0]
+    assert '"scrollZoom": true' in html
+    assert "Plotly.animate('" not in html
 
 
 def test_plotly_debugger_can_return_figure_without_displaying(
     monkeypatch, small_arch_spec: ArchSpec
 ) -> None:
     figure = MagicMock()
-    show_figure = MagicMock()
     monkeypatch.setattr(
         plotly_debug, "build_plotly_debugger_figure", lambda *_args, **_kwargs: figure
     )
-    monkeypatch.setattr(plotly_debug, "_show_plotly_debugger", show_figure)
 
     result = plotly_debug.plotly_debugger(MagicMock(), small_arch_spec, show=False)
 
     assert result is figure
-    show_figure.assert_not_called()
+    figure.show.assert_not_called()
 
 
 def test_plotly_debugger_exports_mp4_without_displaying(
@@ -512,12 +640,10 @@ def test_plotly_debugger_exports_mp4_without_displaying(
 ) -> None:
     figure = MagicMock()
     export = MagicMock()
-    show_figure = MagicMock()
     monkeypatch.setattr(
         plotly_debug, "build_plotly_debugger_figure", lambda *_args, **_kwargs: figure
     )
     monkeypatch.setattr(plotly_debug, "_export_plotly_mp4", export)
-    monkeypatch.setattr(plotly_debug, "_show_plotly_debugger", show_figure)
     output = tmp_path / "plotly.mp4"
 
     assert (
@@ -527,7 +653,7 @@ def test_plotly_debugger_exports_mp4_without_displaying(
         is figure
     )
     export.assert_called_once_with(figure, output, 1.0)
-    show_figure.assert_not_called()
+    figure.show.assert_not_called()
 
 
 def test_plotly_mp4_export_applies_each_frame(plotly, monkeypatch, tmp_path) -> None:
@@ -709,23 +835,6 @@ def test_debugger_figure_without_steps_uses_placeholder_traces(
     ]
     assert all(trace.visible is False for trace in placeholders)
     assert all(list(trace.x) == [] for trace in placeholders)
-
-
-def test_in_jupyter_kernel_detects_the_shell_and_its_absence() -> None:
-    zmq_shell = type("ZMQInteractiveShell", (), {})()
-
-    with patch("IPython.core.getipython.get_ipython", return_value=zmq_shell):
-        assert plotly_debug._in_jupyter_kernel() is True
-    with patch("IPython.core.getipython.get_ipython", return_value=None):
-        assert plotly_debug._in_jupyter_kernel() is False
-    with patch("IPython.core.getipython.get_ipython", return_value=object()):
-        assert plotly_debug._in_jupyter_kernel() is False
-
-
-def test_in_jupyter_kernel_without_ipython_installed() -> None:
-    """IPython is optional, so its absence is a plain "not a notebook"."""
-    with patch.dict(sys.modules, {"IPython.core.getipython": None}):
-        assert plotly_debug._in_jupyter_kernel() is False
 
 
 def test_unsupported_theme_is_rejected(
