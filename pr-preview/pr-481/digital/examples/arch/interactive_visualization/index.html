@@ -28985,7 +28985,10 @@ and <strong>Escape</strong> to close it. <strong>Undo</strong> and <strong>Redo<
 when you use <code>plot_interactive(site_lane_preview="click")</code>.</p>
 <p>In the move debugger, click the plot to focus it. Use the arrow keys to step,
 <strong>Home</strong> and <strong>End</strong> to jump to either end, or click a gate to go to its step.
-Zoom in on dense circuits to reveal individual gate and qubit labels.</p>
+Zoom in on dense circuits to reveal individual gate and qubit labels. The
+debugger keeps your zoom level as you step through gates and pans when the
+active column moves out of view. On a touchscreen, tap a site to preview
+its paths. In click mode, tap it again to unpin them.</p>
 <h2 id="supported-html-export">Supported HTML export</h2>
 <p>Use the returned figure's <strong><code>to_html()</code></strong> method to generate HTML with the
 architecture controls installed:</p>
@@ -29042,8 +29045,8 @@ event fixture, covering lane previews over empty sites, occupied sites, and
 atoms. These tests do not replace browser integration checks of Plotly's real
 DOM internals.</p>
 <p>To exercise the exported controls, resizing, and keyboard navigation in
-Chromium, run the optional browser tests from the repository root.</p>
-<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--with<span class="w"> </span>playwright<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium
+Chromium and WebKit, run the optional browser tests from the repository root.</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--with<span class="w"> </span>playwright<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium<span class="w"> </span>webkit
 uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>atom-vis<span class="w"> </span>--with<span class="w"> </span>playwright<span class="w"> </span>pytest<span class="w"> </span>test/gemini/visualize/browser_checks.py
 </code></pre></div>
 
