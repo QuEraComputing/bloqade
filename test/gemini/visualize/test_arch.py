@@ -259,9 +259,7 @@ def test_plot_interactive_supports_click_previews_and_dashed_buses(
         for path in figure.layout.meta["archVisualizerSiteLanePaths"]
     )
     html = figure.to_html(full_html=False, include_plotlyjs=False)
-    assert "plot.addEventListener('click', function (event)" in html
     assert "const selectedSites = new Map()" in html
-    assert "toggleSelectedSite(siteCustomdata)" in html
     assert "drawnPathIndices.has(pathIndex)" in html
     assert "data-arch-visualizer-lane-path-index" in html
     assert "plot.on('plotly_animated'" in html
@@ -313,7 +311,6 @@ def test_plot_interactive_html_highlights_hovered_bus(
     assert "data-arch-visualizer-site-lane" in html
     assert "function siteCustomdataAt(x, y)" in html
     assert ".map((item) => siteCustomdataAt(item.x, item.y))" in html
-    assert "function siteCustomdataNearPointer(event)" in html
     assert "plot.addEventListener('mousemove'" in html
     assert "activateSiteLaneOverlays(siteCustomdataNearPointer(event))" in html
     assert "element.isConnected" in html

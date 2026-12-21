@@ -206,6 +206,19 @@ class _InteractiveArchFigureMixin:
     ) -> list[str]:
         scripts = [_arch_interactive_script()]
         if full_html:
+            # Plotly exports omit the mobile viewport. Without it phones lay
+            # out the page at desktop width and shrink every control to fit.
+            scripts.insert(
+                0,
+                """
+                if (!document.querySelector('meta[name="viewport"]')) {
+                    const viewport = document.createElement('meta');
+                    viewport.name = 'viewport';
+                    viewport.content = 'width=device-width, initial-scale=1';
+                    document.head.appendChild(viewport);
+                }
+                """,
+            )
             # Only the interactive debugger opts into keyboard focus. Leave
             # notebook cells, embedded frames and already focused controls alone.
             scripts.append("""

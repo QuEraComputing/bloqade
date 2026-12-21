@@ -41,6 +41,13 @@
   display: flex;
   gap: 4px;
 }
+/* The Plotly mode bar stays visible on touch screens. Put it below the title. */
+[data-bq-stacked] .modebar-container {
+  top: 36px !important;
+}
+[data-bq-stacked] .bq-toolbar {
+  top: 72px;
+}
 [data-bloqade-view] .bq-controls button {
   border: 1px solid var(--bq-border);
   border-radius: 6px;

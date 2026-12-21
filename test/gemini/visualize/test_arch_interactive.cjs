@@ -54,7 +54,7 @@ function fixture(occupied, debuggerOptions = {}) {
   }
   plot.data = [{x: [0], y: [0], customdata: [siteData]}];
   if (occupied) {
-    plot.data.push({meta: {bloqadeTraceKind: 'atom'}, customdata: [atomData]});
+    plot.data.push({meta: {bloqadeTraceKind: 'atom'}, customdata: [atomData], x: [0], y: [0]});
   }
   plot._fullLayout = {
     xaxis: {_offset: 10, _length: 500, l2p: (x) => 100 * x},
@@ -393,8 +393,15 @@ test('pointer proximity previews a site even when another overlay captures hover
   const f = fixture(true);
   f.move({clientX: 10, clientY: 20});
   assert.equal(f.lanes().length, 1);
+  const tooltip = f.plot.children.find((child) =>
+    'data-arch-visualizer-lane-tooltip' in child.attributes
+  );
+  assert.match(tooltip.innerHTML, /atom 7/);
+  f.emit('plotly_hover', {points: [], event: {clientX: 10, clientY: 20}});
+  assert.equal(tooltip.style.display, 'block');
   f.move({clientX: 300, clientY: 300});
   assert.equal(f.lanes().length, 0);
+  assert.equal(tooltip.style.display, 'none');
 });
 
 test('dense circuits thin labels and resize gates until zoomed in', () => {

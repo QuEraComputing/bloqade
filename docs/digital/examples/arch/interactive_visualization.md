@@ -18,7 +18,10 @@ when you use `plot_interactive(site_lane_preview="click")`.
 
 In the move debugger, click the plot to focus it. Use the arrow keys to step,
 **Home** and **End** to jump to either end, or click a gate to go to its step.
-Zoom in on dense circuits to reveal individual gate and qubit labels.
+Zoom in on dense circuits to reveal individual gate and qubit labels. The
+debugger keeps your zoom level as you step through gates and pans when the
+active column moves out of view. On a touchscreen, tap a site to preview
+its paths. In click mode, tap it again to unpin them.
 
 ## Supported HTML export
 
@@ -96,9 +99,9 @@ atoms. These tests do not replace browser integration checks of Plotly's real
 DOM internals.
 
 To exercise the exported controls, resizing, and keyboard navigation in
-Chromium, run the optional browser tests from the repository root.
+Chromium and WebKit, run the optional browser tests from the repository root.
 
 ```bash
-uv run --with playwright playwright install chromium
+uv run --with playwright playwright install chromium webkit
 uv run --extra atom-vis --with playwright pytest test/gemini/visualize/browser_checks.py
 ```

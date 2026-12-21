@@ -498,7 +498,7 @@
     return null;
   }
 
-  function siteCustomdataNearPointer(event) {
+  function siteCustomdataNearPointer(event, radius = 14) {
     if (event.target?.closest?.('.bq-controls')) return null;
     const siteTrace = plot.data[siteTraceIndex];
     const xAxis = plot._fullLayout.xaxis;
@@ -512,9 +512,8 @@
       x >= xAxis._offset && x <= xAxis._offset + xAxis._length &&
       y >= yAxis._offset && y <= yAxis._offset + yAxis._length;
     if (!inBounds(pointerX, pointerY)) return null;
-    const hoverRadiusSquared = 14 * 14;
     let nearestCustomdata = null;
-    let nearestDistanceSquared = hoverRadiusSquared;
+    let nearestDistanceSquared = radius * radius;
 
     for (let pointIndex = 0; pointIndex < siteTrace.x.length; pointIndex++) {
       const x = siteTrace.x[pointIndex];
@@ -947,13 +946,16 @@
     function showPanel(open) {
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
+      if (open && !toggle.hidden) {
+        document.addEventListener('pointerdown', dismissPanel, true);
+      } else {
+        document.removeEventListener('pointerdown', dismissPanel, true);
+      }
       if (!open) clearHighlight();
     }
-    plot.addEventListener('pointerdown', (event) => {
-      if (!toggle.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) {
-        showPanel(false);
-      }
-    }, true);
+    function dismissPanel(event) {
+      if (!panel.contains(event.target) && !toggle.contains(event.target)) showPanel(false);
+    }
     plot.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !toggle.hidden && !panel.hidden) {
         showPanel(false);
@@ -986,6 +988,7 @@
         showPanel(!compact);
       }
       help.hidden = width < 780;
+      plot.toggleAttribute('data-bq-stacked', width < 880 && !!plot.querySelector('.modebar'));
       toolbar.style.right = compact ? '16px' : '260px';
       const top = toolbar.offsetTop + toolbar.offsetHeight + 16;
       if (width === lastWidth && top === lastTop) return;
@@ -995,9 +998,12 @@
       panel.style.maxHeight = Math.max(100, plot.clientHeight - top - 8) + 'px';
       Object.assign(layout, {
         width, 'margin.t': top, 'margin.r': compact ? 22 : 262,
+        // With equal physical scales, expanding alternating axis ranges on
+        // each resize progressively zooms out. Fit the drawing area instead.
+        'xaxis.constrain': 'domain', 'yaxis.constrain': 'domain',
         'margin.l': width < 550 ? 48 : 64,
-        'title.y': 0.985, 'title.yanchor': 'top', 'title.x': 16 / width,
-        'title.font.size': width < 550 ? 14 : 18
+        'title.y': 1 - 10 / plot.clientHeight, 'title.yanchor': 'top', 'title.x': 16 / width,
+        'title.font.size': Math.min(18, Math.max(11, Math.floor(width * 0.032)))
       });
       window.Plotly.relayout(plot, layout);
     }
@@ -1149,10 +1155,28 @@
   updatePreviewHistoryButtons();
   window.setTimeout(drawMovePathHoverOverlays, 0);
 
+  // Each frame specifies a scrolling circuit window. Preserve a narrower
+  // user zoom, panning only when the cursor leaves the visible range.
+  function keepCircuitZoom(frame) {
+    const axis = frame?.layout?.xaxis2;
+    if (!axis?.range || !plot._fullLayout.xaxis2) return;
+    const [left, right] = plot._fullLayout.xaxis2.range;
+    const width = right - left;
+    const [low, high] = axis.range;
+    if (width >= high - low - 1e-8) return;
+    const highlight = frame.data?.find(t => t.meta?.bloqadeTraceKind === 'circuitHighlight');
+    if (!highlight) return;
+    // The highlight is a vertical line or a band centered on the column.
+    const cursor = (highlight.x[0] + highlight.x[1]) / 2;
+    const start = Math.max(low, Math.min(cursor - width / 2, high - width));
+    axis.range = cursor < left || cursor > right ? [start, start + width] : [left, right];
+  }
+
   // Keep direct Plotly animation calls synchronized too (for example, a
   // caller using ``Plotly.animate`` outside the built-in controls).
   if (debuggerFrameNames.length) {
     plot.on('plotly_animatingframe', function (event) {
+      keepCircuitZoom(event.frame);
       const frameName = event.name || (event.frame && event.frame.name);
       const frameIndex = debuggerFrameNames.indexOf(frameName);
       if (frameIndex >= 0) {
@@ -1236,19 +1260,34 @@
     plot.addEventListener('mouseleave', function () {
       activateSiteLaneOverlays(null);
     });
-  } else {
-    // Plotly replaces its SVG nodes during restyle operations such as
-    // undo/redo. Its transparent move-path hover targets can consequently sit
-    // above an atom marker and prevent Plotly from emitting ``plotly_click``.
-    // Resolve ordinary DOM clicks in the capture phase so site selection is
-    // independent of whichever regenerated SVG node wins pointer dispatch.
-    plot.addEventListener('click', function (event) {
-      const siteCustomdata = siteCustomdataNearPointer(event);
-      if (!siteCustomdata) return;
-
-      toggleSelectedSite(siteCustomdata);
-    }, true);
   }
+
+  // Plotly synthesizes a click at (0, 0) after a tap. On hybrid devices the
+  // browser may also send a native click. Resolve the original site once,
+  // before a double tap can reset the axes and move it under the pointer.
+  let press = null;
+  plot.addEventListener('pointerdown', (event) => {
+    press = event.isPrimary && event.button === 0 ? {
+      x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch',
+      site: siteCustomdataNearPointer(event)
+    } : null;
+  }, true);
+  plot.addEventListener('pointercancel', () => { press = null; }, true);
+  plot.addEventListener('pointermove', (event) => {
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) {
+      press = null;
+    }
+  }, true);
+  plot.addEventListener('click', () => {
+    const start = press;
+    press = null;
+    if (!start) return;
+    if (siteLanePreviewMode === 'click') {
+      if (start.site) toggleSelectedSite(start.site);
+    } else if (start.touch) {
+      activateSiteLaneOverlays(start.site);
+    }
+  }, true);
 
   function clearCustomTooltip() {
     atomTooltipActive = false;
@@ -1256,11 +1295,20 @@
     const plotlyHoverLayer = plot.querySelector('.hoverlayer');
     if (plotlyHoverLayer) plotlyHoverLayer.style.display = '';
   }
+  // A transport path or WebGL bus can capture the hover at the center of
+  // an atom. Give the 18px atom marker precedence inside its own radius.
+  function showAtomUnderPointer(event) {
+    if (!event || !debuggerFrameNames.length) return false;
+    const atom = atomHoverTargetForSite(siteCustomdataNearPointer(event, 9));
+    if (!atom) return false;
+    const trace = plot.data[atom.curveNumber];
+    const layer = plot.querySelector('.hoverlayer');
+    if (layer) layer.style.display = 'none';
+    showAtomTooltip(atom.customdata, trace.x[atom.pointNumber], trace.y[atom.pointNumber]);
+    return true;
+  }
   plot.addEventListener('mousemove', function (event) {
-    if (!atomTooltipActive) return;
-    const nearbySite = siteCustomdataNearPointer(event);
-    if (atomHoverTargetForSite(nearbySite)) return;
-    clearCustomTooltip();
+    if (!showAtomUnderPointer(event) && atomTooltipActive) clearCustomTooltip();
   });
   plot.addEventListener('mouseleave', clearCustomTooltip);
 
@@ -1276,6 +1324,7 @@
 
   plot.on('plotly_hover', function (event) {
     clearHighlight();
+    if (showAtomUnderPointer(event.event)) return;
     const plotlyHoverLayer = plot.querySelector('.hoverlayer');
     if (customPathTooltipActive) {
       if (plotlyHoverLayer) plotlyHoverLayer.style.display = 'none';
