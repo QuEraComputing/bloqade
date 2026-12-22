@@ -96,6 +96,8 @@ class Microarchitecture(ABC):
     ------------------------
 
     * `initialize(q)` prepares logical zero in one data register.
+    * Set `native_initialization` to use the native initializer when
+      `logical2` generates MOVE. Standalone SQuIN uses `initialize`.
     * A gate takes one or two data registers, with the control first for
       controlled gates. Use the SQuIN gate name, including the `_adj` suffix.
     * Kernels that apply only SQuIN gates to whole registers can run
@@ -158,6 +160,7 @@ class Microarchitecture(ABC):
     uses them only when explicitly passed as `readout=`.
     """
 
+    native_initialization: ClassVar[bool] = False
     locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
     x: ir.Method | None = None
     h: ir.Method | None = None

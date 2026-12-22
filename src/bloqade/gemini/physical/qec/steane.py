@@ -50,3 +50,9 @@ class Steane7(Microarchitecture):
     @physical.kernel(verify=False)
     def initialize(qubits: ilist.IList[Qubit, Literal[7]]):
         steane7_initialize(0.0, 0.0, 0.0, qubits)
+
+
+class GeminiSteane7(Steane7):
+    """Use Gemini's native Steane preparation at the start of the MOVE program."""
+
+    native_initialization = True
