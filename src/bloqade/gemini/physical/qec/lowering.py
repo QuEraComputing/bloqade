@@ -5,7 +5,6 @@ from kirin import ir, types, rewrite
 from bloqade.qubit import stmts as qubit
 from bloqade.types import Register
 from kirin.dialects import py, func, ilist
-from bloqade.analysis import address
 from kirin.validation import ValidationSuite
 from kirin.rewrite.abc import RewriteRule, RewriteResult
 from bloqade.squin.gate import stmts as gate
@@ -68,21 +67,22 @@ def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
 class _RewriteLogicalQubit(RewriteRule):
     """Pin and initialize one block at the logical qubit's address."""
 
-    addresses: dict[ir.SSAValue, address.Address]
     layout: tuple[_Locations, ...]
-    initialize: ir.Method
+    initialize: ir.Method | None
+    index: int = 0
 
     def rewrite_Statement(self, node: ir.Statement) -> RewriteResult:
         if not isinstance(node, qubit.New):
             return RewriteResult()
-        index = self.addresses.get(node.result)
-        if not isinstance(index, address.AddressQubit):
-            return RewriteResult()
-        row = py.Constant(self.layout[index.data])
+        if self.index >= len(self.layout):
+            raise ValueError(f"Code layout has room for {len(self.layout)} blocks")
+        row = py.Constant(self.layout[self.index])
+        self.index += 1
         row.insert_before(node)
         block = func.Invoke((row.result,), callee=_pin_block)
         node.replace_by(block)
-        func.Invoke((block.result,), callee=self.initialize).insert_after(block)
+        if self.initialize is not None:
+            func.Invoke((block.result,), callee=self.initialize).insert_after(block)
         return RewriteResult(has_done_something=True)
 
 
@@ -247,7 +247,6 @@ class LowerToPhysical:
         calls on that first operand, in call order. Pass `qec.terminal_measure`
         for raw bits in this order.
         """
-        layout = _location_rows(self.code)
         mt = kernel.similar()
         check_call_graph(mt)
         AggressiveUnroll(mt.dialects).fixpoint(mt)
@@ -260,22 +259,32 @@ class LowerToPhysical:
             ]
         ).validate(mt).raise_if_invalid()
 
-        analysis = address.AddressAnalysis(mt.dialects)
-        frame, _ = analysis.run(mt)
-        if analysis.qubit_count > len(layout):
-            raise ValueError(f"Code layout has room for {len(layout)} blocks")
+        return self._expand(
+            mt,
+            initialize=self.code.initialize,
+            readout=readout or self.code.default_post_processing,
+        )
 
+    def _expand(
+        self,
+        mt: ir.Method,
+        *,
+        initialize: ir.Method | None = None,
+        readout: Readout | ir.Method | None = None,
+    ) -> ir.Method:
+        """Expand a validated circuit in place. A frontend may supply its own
+        initialization and readout in the circuit itself.
+        """
         mt.dialects = physical.kernel
         records: _Records = {}
-        rewrite.Walk(
-            rewrite.Chain(
-                _RewriteLogicalQubit(frame.entries, layout, self.code.initialize),
-                _RewriteLogicalGate(self.code, records),
-                _RewriteTerminalMeasure(
-                    self.code, readout or self.code.default_post_processing, records
-                ),
-                _RejectUnsupportedOperation(),
-            )
-        ).rewrite(mt.code)
+        rules: list[RewriteRule] = [
+            _RewriteLogicalQubit(_location_rows(self.code), initialize),
+            _RewriteLogicalGate(self.code, records),
+        ]
+        if readout is not None:
+            rules.append(_RewriteTerminalMeasure(self.code, readout, records))
+            rules.append(_RejectUnsupportedOperation())
+        rewrite.Walk(rewrite.Chain(rules)).rewrite(mt.code)
+        assert physical.kernel.run_pass is not None
         physical.kernel.run_pass(mt, aggressive_unroll=True)
         return mt

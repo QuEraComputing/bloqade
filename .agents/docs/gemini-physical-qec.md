@@ -20,7 +20,8 @@ The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarc
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
 the Clifford gates transversally, including the Steane sign conventions
-for S, sqrt(X) and CY.
+for S, sqrt(X) and CY. It shares its encoder, gates and readout with
+[logical2](gemini-logical.md#compare-the-two-local-compilers).
 The [FlaggedSteane7 subclass](../../src/bloqade/gemini/physical/qec/flagged_steane.py)
 replaces S with a nontransversal gate using two verified cat states
 and two rounds of Z-syndrome extraction. Its `s_detectors` checks the
