@@ -3,10 +3,16 @@
 import math
 
 import pytest
+from kirin.dialects import func
 from kirin.ir.exception import ValidationErrorGroup
+from bloqade.lanes.utils import constant_float
+from bloqade.lanes.dialects import move
+from bloqade.lanes.bytecode.encoding import LocationAddress
+from bloqade.lanes.arch.gemini.logical import steane7_transversal_map
 
 from bloqade import squin
 from bloqade.gemini import logical, logical2, physical
+from bloqade.gemini.physical import qec
 from bloqade.gemini.logical.kernels import (
     build_msd_kernels,
     build_bell_state_kernels,
@@ -14,7 +20,34 @@ from bloqade.gemini.logical.kernels import (
 )
 
 
-def test_mixed_preparations_and_readout_order():
+def test_zero_initialization_without_gates():
+    @logical2.kernel
+    def circuit():
+        return logical2.default_post_processing(logical2.qalloc(1))
+
+    routed = logical2.GeminiLogicalSimulator().task(circuit)
+    native = logical2.GeminiLogicalSimulator(code=qec.GeminiSteane7()).task(circuit)
+    assert routed.cz_pulse_count == 3
+    assert native.cz_pulse_count == 0
+    for task in (routed, native):
+        result = task.run(shots=4, with_noise=False)
+        assert result.observables == [[False]] * 4
+        assert result.detectors == [[False] * 3] * 4
+
+    def calls(kernel):
+        return [
+            op.callee
+            for op in kernel.callable_region.walk()
+            if isinstance(op, func.Invoke)
+        ]
+
+    clean, noisy = native.noise_model.get_logical_initialize()
+    assert calls(native.noiseless_physical_squin_kernel) == [clean]
+    assert calls(native.physical_squin_kernel) == [noisy]
+
+
+@pytest.mark.parametrize("code", [qec.Steane7(), qec.GeminiSteane7()])
+def test_mixed_preparations_and_readout_order(code):
     @logical.kernel
     def circuit():
         q = logical.qalloc(4)
@@ -25,7 +58,7 @@ def test_mixed_preparations_and_readout_order():
         return logical.default_post_processing(q[::-1])
 
     source = circuit.similar()
-    task = logical2.GeminiLogicalSimulator().task(circuit)
+    task = logical2.GeminiLogicalSimulator(code=code).task(circuit)
     assert circuit.is_structurally_equal(source)
     assert task.source_squin_kernel.dialects is physical.kernel
     reference = logical.GeminiLogicalSimulator().task(circuit)
@@ -35,7 +68,8 @@ def test_mixed_preparations_and_readout_order():
     assert actual.detectors == expected.detectors == [[False] * 12] * 4
 
 
-def test_bell_with_custom_readout():
+@pytest.mark.parametrize("code", [qec.Steane7(), qec.GeminiSteane7()])
+def test_bell_with_custom_readout(code):
     @logical2.kernel
     def circuit():
         q = logical2.qalloc(2)
@@ -48,13 +82,66 @@ def test_bell_with_custom_readout():
         zz = squin.set_observable([a[0], a[1], a[5], b[0], b[1], b[5]])
         return a, zz
 
-    task = logical2.GeminiLogicalSimulator().task(circuit)
+    task = logical2.GeminiLogicalSimulator(code=code).task(circuit)
     result = task.run(shots=16, with_noise=False)
     assert result.detectors == result.observables == [[False]] * 16
     for (a, zz), row in zip(result.return_values, result.measurements, strict=True):
         assert list(a) == list(row[:7])
         assert not zz
     assert task.detector_error_model.num_detectors == 1
+
+
+def test_native_initialization_follows_fill_in_allocation_order():
+    @logical2.kernel
+    def circuit():
+        q = logical2.qalloc(2)
+        logical2.u3(math.pi / 2, -math.pi / 4, math.pi / 8, q[1])
+        logical2.cx(q[1], q[0])
+        return logical2.default_post_processing(q[::-1])
+
+    code = qec.GeminiSteane7()
+    simulation = logical2.GeminiLogicalSimulator(code=code).task(circuit)
+    hardware = logical2.lower_to_move(circuit, code=code)
+
+    def initialization(program):
+        fill, init, *body = [
+            op
+            for op in program.callable_region.walk()
+            if isinstance(op, move.StatefulStatement)
+        ]
+        assert isinstance(fill, move.Fill)
+        assert fill.location_addresses == (*code.locations[0], *code.locations[1])
+        assert isinstance(init, (move.PhysicalInitialize, move.LogicalInitialize))
+        assert init.current_state is fill.result
+        assert body[0].current_state is init.result
+        assert not any(
+            isinstance(op, (move.PhysicalInitialize, move.LogicalInitialize))
+            for op in body
+        )
+        assert list(map(constant_float, init.thetas)) == [0.0, 0.25]
+        assert list(map(constant_float, init.phis)) == [0.0, -0.125]
+        assert list(map(constant_float, init.lams)) == [0.0, 0.0625]
+
+        # The single CX moves atoms out and back.
+        assert sum(isinstance(op, move.CZ) for op in body) == 1
+        moves = [set(op.lanes) for op in body if isinstance(op, move.Move)]
+        assert moves
+        assert moves == [
+            {lane.reverse() for lane in layer} for layer in reversed(moves)
+        ]
+        return init
+
+    simulated = initialization(simulation.physical_move_kernel)
+    assert isinstance(simulated, move.PhysicalInitialize)
+    native = initialization(hardware)
+    assert isinstance(native, move.LogicalInitialize)
+    assert native.location_addresses == (LocationAddress(0, 0), LocationAddress(2, 0))
+    for address, block in zip(
+        native.location_addresses, simulated.location_addresses, strict=True
+    ):
+        sites = steane7_transversal_map(address)
+        assert sites is not None
+        assert tuple(sites) == block
 
 
 def test_ten_qubit_fanout():
