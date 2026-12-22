@@ -1,5 +1,6 @@
 import pytest
 from bloqade.types import Register
+from bloqade.squin.gate import stmts as gate
 from kirin.ir.exception import ValidationErrorGroup
 from bloqade.lanes.dialects import move
 from bloqade.lanes.bytecode.encoding import LocationAddress
@@ -32,6 +33,29 @@ def test_steane_gates_and_readout_order():
     )
     assert result.detectors == [[False] * 6] * 4
     assert result.observables == [[True, False]] * 4
+
+
+def test_steane_preserves_broadcasts_and_pair_order():
+    @squin.kernel
+    def circuit():
+        q = squin.qalloc(4)
+        squin.broadcast.y(q[1:3])
+        squin.broadcast.cx(q[:2], q[3:1:-1])
+        return squin.broadcast.measure(q)
+
+    compiled = qec.LowerToPhysical(qec.Steane7()).emit(circuit)
+    y, cx = [
+        op
+        for op in compiled.callable_region.walk()
+        if isinstance(op, (gate.Y, gate.CX))
+    ]
+    assert len(y.qubits.owner.values) == 14
+    assert len(cx.controls.owner.values) == len(cx.targets.owner.values) == 14
+
+    task = physical.GeminiPhysicalSimulator().task(compiled)
+    result = task.run(shots=4, with_noise=False)
+    assert result.detectors == [[False] * 12] * 4
+    assert result.observables == [[False, True, False, False]] * 4
 
 
 class MarkerCode(qec.Microarchitecture):
