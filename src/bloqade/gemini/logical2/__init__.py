@@ -36,4 +36,5 @@ from bloqade.gemini.logical import (
 from .simulation import (
     GeminiLogicalSimulator as GeminiLogicalSimulator,
     lower as lower,
+    lower_to_move as lower_to_move,
 )
