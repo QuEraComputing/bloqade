@@ -86,9 +86,31 @@ class _RewriteLogicalQubit(RewriteRule):
         return RewriteResult(has_done_something=True)
 
 
+def _join(node: ir.Statement, registers: tuple[ir.SSAValue, ...]) -> ir.SSAValue:
+    """Concatenate physical registers in order before the given operation."""
+    row = registers[0]
+    for register in registers[1:]:
+        joined = py.Add(row, register)
+        joined.insert_before(node)
+        row = joined.result
+    return row
+
+
+def _is_transversal(gadget: ir.Method) -> bool:
+    """Only fuse gates that operate directly on whole input registers.
+
+    Indexing, allocation or a call to another kernel requires a separate
+    invocation for each block.
+    """
+    return all(
+        isinstance(stmt, (gate.Gate, func.ConstantNone, func.Return))
+        for stmt in gadget.callable_region.walk()
+    )
+
+
 @dataclass
 class _RewriteLogicalGate(RewriteRule):
-    """Invoke the code's gadget for each set of broadcast operands."""
+    """Keep transversal broadcasts together and invoke other gadgets per block."""
 
     code: Microarchitecture
     records: _Records
@@ -104,10 +126,15 @@ class _RewriteLogicalGate(RewriteRule):
         gadget = getattr(self.code, name, None)
         if gadget is None:
             raise ValueError(f"{type(self.code).__name__} does not implement {name}")
-        for operands in zip(*map(_register, node.args), strict=True):
+        registers = tuple(map(_register, node.args))
+        calls = list(zip(*registers, strict=True))
+        has_ancillas = gadget.return_type.is_subseteq(types.hint2type(Register))
+        if len(calls) > 1 and not has_ancillas and _is_transversal(gadget):
+            calls = [tuple(_join(node, blocks) for blocks in registers)]
+        for operands in calls:
             call = func.Invoke(operands, callee=gadget)
             call.insert_before(node)
-            if gadget.return_type.is_subseteq(types.hint2type(Register)):
+            if has_ancillas:
                 self.records.setdefault(operands[0], []).append((name, call.result))
         node.delete()
         return RewriteResult(has_done_something=True)
@@ -140,12 +167,8 @@ class _RewriteTerminalMeasure(RewriteRule):
             # Custom kernels receive one register per block, data first.
             rows = []
             for block in ordered:
-                row = block
-                for _, ancillas in self.records.get(block, ()):
-                    joined = py.Add(row, ancillas)
-                    joined.insert_before(node)
-                    row = joined.result
-                rows.append(row)
+                records = self.records.get(block, ())
+                rows.append(_join(node, (block, *(reg for _, reg in records))))
             blocks = ilist.New(rows)
             blocks.insert_before(node)
             node.replace_by(func.Invoke((blocks.result,), callee=self.readout))

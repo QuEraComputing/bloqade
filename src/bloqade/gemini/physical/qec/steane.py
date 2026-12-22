@@ -1,6 +1,6 @@
 from typing import Literal
 
-from bloqade.types import Qubit
+from bloqade.types import Qubit, Register
 from kirin.dialects import ilist
 from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.arch.gemini.logical import steane7_initialize
@@ -8,22 +8,42 @@ from bloqade.lanes.arch.gemini.logical import steane7_initialize
 from bloqade.gemini import physical
 from bloqade.gemini.steane_defaults import set_detector, set_observable
 
-from .helpers import cx_from_cz_h
 from .microarchitecture import Microarchitecture
 
 
+@physical.kernel(verify=False)
+def _cy(control: Register, target: Register):
+    physical.broadcast.sqrt_x_adj(target)
+    physical.broadcast.cz(control, target)
+    physical.broadcast.sqrt_x(target)
+
+
 class Steane7(Microarchitecture):
-    """One [[7,1,3]] Steane block per even word in Gemini's physical gate zone."""
+    """One [[7,1,3]] Steane block per even word in Gemini's physical gate zone.
+
+    Logical X and Z act on all seven atoms, so logical Y is minus the
+    product of the seven physical Y operators. This reverses the direction
+    of transversal S and sqrt(X), including the sqrt(X) gates in CY.
+    """
 
     locations = tuple(
         tuple(LocationAddress(word_id=word, site_id=site) for site in range(7))
         for word in range(0, 20, 2)
     )
     x = physical.broadcast.x
+    y = physical.broadcast.y
     z = physical.broadcast.z
     h = physical.broadcast.h
+    s = physical.broadcast.s_adj
+    s_adj = physical.broadcast.s
+    sqrt_x = physical.broadcast.sqrt_x_adj
+    sqrt_x_adj = physical.broadcast.sqrt_x
+    sqrt_y = physical.broadcast.sqrt_y
+    sqrt_y_adj = physical.broadcast.sqrt_y_adj
+    cx = physical.broadcast.cx
+    cy = _cy
     cz = physical.broadcast.cz
-    cx = cx_from_cz_h(cz, h)
+    swap = physical.broadcast.swap
     detectors = set_detector
     observable = set_observable
 

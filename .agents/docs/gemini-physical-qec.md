@@ -19,10 +19,10 @@ register separate until terminal measurement.
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
-transversal H and CZ and defines controlled X with
-`cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
+the Clifford gates transversally, including the Steane sign conventions
+for S, sqrt(X) and CY.
 The [FlaggedSteane7 subclass](../../src/bloqade/gemini/physical/qec/flagged_steane.py)
-keeps those gates and adds a nontransversal S with two verified cat states
+replaces S with a nontransversal gate using two verified cat states
 and two rounds of Z-syndrome extraction. Its `s_detectors` checks the
 ancillas for one call. The data checks come from `Steane7`.
 The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each

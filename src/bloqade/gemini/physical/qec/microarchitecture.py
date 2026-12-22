@@ -98,6 +98,9 @@ class Microarchitecture(ABC):
     * `initialize(q)` prepares logical zero in one data register.
     * A gate takes one or two data registers, with the control first for
       controlled gates. Use the SQuIN gate name, including the `_adj` suffix.
+    * Kernels that apply only SQuIN gates to whole registers can run
+      once on concatenated blocks. Kernels that index a block, allocate
+      ancillas or call other kernels run separately for each operand pair.
     * A gate can allocate fresh ancillas with `physical.qalloc`. The compiler
       chooses their locations. Rotate them into their measurement bases and
       return the register, including any ancillas allocated by subgates.
