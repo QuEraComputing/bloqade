@@ -21,7 +21,12 @@ from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningVali
 
 from bloqade.gemini import new_at, physical
 
-from .microarchitecture import Readout, Microarchitecture, terminal_measure
+from .microarchitecture import (
+    Readout,
+    Microarchitecture,
+    _location_rows,
+    terminal_measure,
+)
 
 _Locations = ilist.IList[LocationAddress, Any]
 # Each block owns the ancillas returned by its gates, in invocation order.
@@ -46,28 +51,11 @@ def _pin_block(sites: _Locations) -> Register:
     return ilist.map(pin, sites)
 
 
-def _location_rows(code: Microarchitecture) -> tuple[_Locations, ...]:
-    rows = tuple(
-        ilist.IList(tuple(row), elem=LocationAddressType) for row in code.locations
-    )
-    widths = {len(row) for row in rows}
-    if len(widths) != 1 or 0 in widths:
-        raise ValueError(
-            "Declare at least one block, with the same positive width in every row"
-        )
-    sites = [site for row in rows for site in row]
-    if any(not isinstance(site, LocationAddress) for site in sites):
-        raise TypeError("Each physical site must be a LocationAddress")
-    if len(sites) != len(set(sites)):
-        raise ValueError("Block locations must be distinct across the whole layout")
-    return rows
-
-
 @dataclass
 class _RewriteLogicalQubit(RewriteRule):
     """Pin and initialize one block at the logical qubit's address."""
 
-    layout: tuple[_Locations, ...]
+    layout: tuple[tuple[LocationAddress, ...], ...]
     initialize: ir.Method | None
     index: int = 0
 
@@ -76,7 +64,9 @@ class _RewriteLogicalQubit(RewriteRule):
             return RewriteResult()
         if self.index >= len(self.layout):
             raise ValueError(f"Code layout has room for {len(self.layout)} blocks")
-        row = py.Constant(self.layout[self.index])
+        row = py.Constant(
+            ilist.IList(self.layout[self.index], elem=LocationAddressType)
+        )
         self.index += 1
         row.insert_before(node)
         block = func.Invoke((row.result,), callee=_pin_block)
@@ -278,7 +268,7 @@ class LowerToPhysical:
         mt.dialects = physical.kernel
         records: _Records = {}
         rules: list[RewriteRule] = [
-            _RewriteLogicalQubit(_location_rows(self.code), initialize),
+            _RewriteLogicalQubit(_location_rows(self.code.locations), initialize),
             _RewriteLogicalGate(self.code, records),
         ]
         if readout is not None:
