@@ -56,6 +56,7 @@ class State:
             data /= trace
 
         self.width = size.bit_length() - 1
+        self.source = "State vector" if data.ndim == 1 else "Density matrix"
         self._data = data
 
     def density_matrix(self) -> NDArray[np.complex128]:
@@ -64,12 +65,21 @@ class State:
             return np.outer(self._data, self._data.conj())
         return self._data.copy()
 
-    def probabilities(self) -> dict[str, float]:
-        """Return nonzero computational-basis probabilities in qubit order."""
+    def outcome_weights(self, basis: str | None) -> NDArray[np.float64]:
+        """Return Z probabilities indexed by the displayed bitstring (q0 first)."""
+        if basis is not None and basis != "Z" * self.width:
+            raise ValueError("State probabilities use the computational basis.")
         data = self._data
         probs = np.abs(data) ** 2 if data.ndim == 1 else data.diagonal().real
+        # Reverse the qubit axes once, without building strings for every index.
+        return probs.reshape((2,) * self.width).T.reshape(-1)
+
+    def probabilities(self, basis: str | None = None) -> dict[str, float]:
+        """Return nonzero computational-basis probabilities in qubit order."""
         return {
-            f"{i:0{self.width}b}"[::-1]: float(p) for i, p in enumerate(probs) if p > 0
+            f"{i:0{self.width}b}": float(p)
+            for i, p in enumerate(self.outcome_weights(basis))
+            if p > 0
         }
 
     def expectation(self, pauli: str) -> float:

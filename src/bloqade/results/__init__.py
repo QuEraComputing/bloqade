@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from math import sqrt
-from typing import TYPE_CHECKING, Any, Self, Protocol
+from typing import TYPE_CHECKING, Any, Self, Literal, Protocol
 from functools import cached_property
 from collections.abc import Mapping, Sequence
 
@@ -11,6 +11,7 @@ import numpy as np
 from numpy.typing import NDArray, ArrayLike
 from bloqade.analysis.tomography import TomographyResult
 
+from . import _plot
 from ._state import State
 from ._measurements import Measurements
 
@@ -222,9 +223,7 @@ class Analysis:
     def probabilities(self, *, basis: str | None = None) -> dict[str, float]:
         """Return nonzero probabilities in column order, or Z probabilities for a state."""
         if self._state is not None:
-            if basis is not None:
-                raise ValueError("State probabilities use the computational basis.")
-            return self._state.probabilities()
+            return self._state.probabilities(basis)
         return self._select(basis).probabilities.copy()
 
     def expectation(self, pauli: str, *, basis: str | None = None) -> float:
@@ -302,17 +301,80 @@ class Analysis:
         """
         return self._reconstruction.fidelity_bloch(target_bloch, tol=tol)
 
+    def _distribution(self, basis: str | None) -> _plot.Distribution:
+        if self._state is not None:
+            return _plot.Distribution(
+                self._state.outcome_weights(basis),
+                "Z" * self.num_qubits,
+                self._state.source,
+            )
+
+        data = self._select(basis)
+        source = "Supplied probabilities"
+        if data.counts is not None:
+            shots = sum(data.counts.values())
+            source = "1 shot" if shots == 1 else f"{shots:,} shots"
+        return _plot.Distribution(
+            data.probabilities, basis or next(iter(self._runs)), source
+        )
+
+    def plot_distribution(
+        self,
+        *,
+        basis: str | None = None,
+        compare: Analysis | None = None,
+        number_to_keep: int | None = 12,
+        sort: Literal["outcome", "probability"] = "outcome",
+        bar_labels: bool = True,
+        title: str | None = None,
+        ax: Axes | None = None,
+    ) -> Axes:
+        """Plot outcome probabilities on a Matplotlib Axes and return it.
+
+        Bar heights are probabilities in [0, 1], displayed as percentages.
+        Outcomes follow the same column order as `probabilities()` (q0 first
+        for states). The plot needs `pip install 'bloqade[atom-vis]'`.
+
+        Args:
+            basis: Select a measurement setting for multi-basis data. States
+                always use the computational basis.
+            compare: Show another Analysis alongside this one. Both must use
+                the same basis, width and column order. Absent outcomes have
+                zero probability. No basis rotations are performed.
+            number_to_keep: Keep up to this many nonzero outcomes, ranked by
+                the larger probability in either distribution. Break ties
+                lexicographically. Sum omitted probabilities into a separate
+                "Other" bar per distribution. Use None to show every outcome.
+            sort: Order the selected outcomes by bitstring ("outcome") or by
+                decreasing probability ("probability"). "Other" is always last.
+            bar_labels: Annotate bars with percentages where space permits.
+            title: Custom title. New figures default to "Outcome probabilities".
+                Set to an empty string to omit it.
+            ax: Draw on an existing Axes, or create a new figure. Use
+                `layout="constrained"` on custom figures to allow space for
+                the legend and long outcomes. Call `plt.show()` or save the
+                figure when ready.
+        """
+        series = [self._distribution(basis)]
+        if compare is not None:
+            if not isinstance(compare, Analysis):
+                raise TypeError("compare must be another Analysis.")
+            series.append(compare._distribution(basis))
+            if series[0].basis != series[1].basis:
+                raise ValueError(
+                    "Both distributions must use the same width and basis."
+                )
+        return _plot.plot_distribution(
+            series,
+            number_to_keep=number_to_keep,
+            sort=sort,
+            bar_labels=bar_labels,
+            title=title,
+            ax=ax,
+        )
+
     def plot_histogram(
         self, *, basis: str | None = None, ax: Axes | None = None
     ) -> Axes:
-        """Plot nonzero probabilities and return the axes. Requires Matplotlib."""
-        probabilities = self.probabilities(basis=basis)
-        if ax is None:
-            import matplotlib.pyplot as plt
-
-            _, ax = plt.subplots()
-        labels = sorted(probabilities)
-        ax.bar(labels, [probabilities[key] for key in labels])
-        ax.set_xlabel("Outcome")
-        ax.set_ylabel("Probability")
-        return ax
+        """Plot all nonzero outcomes. See `plot_distribution` for more options."""
+        return self.plot_distribution(basis=basis, ax=ax, number_to_keep=None)

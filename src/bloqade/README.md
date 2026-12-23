@@ -26,6 +26,36 @@ its raw measurements. For a PyQrack kernel returning measured bits, use
 `Analysis(probabilities=task.batch_run(shots=1000))`. Keep the original
 shots or counts if you need a standard error.
 
+### Plot outcome probabilities
+
+Install `pip install 'bloqade[atom-vis]'` for Matplotlib. Call
+`shots.plot_distribution()` for a single distribution or use `compare` to
+display two results side by side. The example below compares 100 shots with
+the state vector of an ideal Bell pair.
+
+```python
+from matplotlib import pyplot as plt
+from bloqade.results import Analysis
+
+shots = Analysis(counts={"00": 49, "01": 2, "11": 49})
+state = Analysis(state_vector=[2**-0.5, 0, 0, 2**-0.5])
+ax = shots.plot_distribution(compare=state, title="Bell pair readout")
+plt.show()
+```
+
+The returned Matplotlib axes support further customization and export with
+`ax.figure.savefig("readout.svg")`. Pass `ax=` to draw in an existing subplot.
+For a result with several measurement settings, select one with `basis="ZZ"`.
+Use the same qubit order in both inputs. State vectors and density matrices
+give computational-basis probabilities.
+
+By default the plot keeps up to 12 outcomes. The hatched **Other** bar sums
+the remaining probability in each distribution. Use `number_to_keep=None`
+to show all nonzero outcomes or `sort="probability"` to rank them by
+decreasing probability. Bar heights stay on the 0 to 1 scale.
+
+### Reconstruct a single qubit
+
 For single-qubit tomography, combine three runs of the same state preparation.
 Label each result with its measurement basis. The runs can have different shot
 counts. Here the flat arrays represent a qubit prepared in the +Y state.
