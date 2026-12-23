@@ -28,8 +28,8 @@ from ._squin import rzz as rzz, build_kernel
 
 __all__ = [
     "PauliSum",
-    "TrotterPlan",
     "Trajectory",
+    "TrotterPlan",
     "exact",
     "ising_chain",
     "rzz",
