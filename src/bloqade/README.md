@@ -5,6 +5,27 @@ The `bloqade` distribution ships the [Gemini SDK](gemini/) in the shared
 simulator interfaces, and decoding workflows live here. Import the SDK with
 `from bloqade import gemini`.
 
+## Analyze existing results
+
+Use [`bloqade.results.Analysis`](results/__init__.py) to compare measurements
+and simulated states without running a circuit. The first character of a Pauli
+string refers to the first measurement column or to qubit 0 of a PyQrack state.
+
+```python
+from bloqade.results import Analysis
+
+shots = Analysis(counts={"00": 49, "01": 2, "11": 49})
+state = Analysis(state_vector=[2**-0.5, 0, 0, 2**-0.5])
+
+print(shots.expectation("ZZ"), shots.standard_error("ZZ"))
+print(state.expectation("ZZ"))
+```
+
+Pass a Gemini simulator result directly with `Analysis(result)` to analyze
+its raw measurements. For a PyQrack kernel returning measured bits, use
+`Analysis(probabilities=task.batch_run(shots=1000))`. Keep the original
+shots or counts if you need a standard error.
+
 ## What gets installed
 
 `pip install bloqade` installs the Gemini SDK and these companion distributions:
