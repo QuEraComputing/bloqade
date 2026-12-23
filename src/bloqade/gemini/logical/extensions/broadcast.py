@@ -14,4 +14,10 @@ def star_rz(
     theta: float,
     qubits: ilist.IList[types.Qubit, Any],
 ) -> None:
+    """Apply a bare Steane STAR rotation with target angle theta in radians.
+
+    This operation can move the state outside the code space. Supply the
+    checks and postselection required by the experiment. A final syndrome
+    check alone may be insufficient for successive rotations.
+    """
     extensions.star_rz(_radian_to_turn(theta), qubits, DEFAULT_STEANE_STAR_SUPPORT)
