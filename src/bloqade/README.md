@@ -5,6 +5,9 @@ The `bloqade` distribution ships the [Gemini SDK](gemini/) in the shared
 simulator interfaces, and decoding workflows live here. Import the SDK with
 `from bloqade import gemini`.
 
+Use [bloqade.evolution](evolution/) to build Trotter circuits and check
+small systems against exact evolution with SciPy.
+
 ## What gets installed
 
 `pip install bloqade` installs the Gemini SDK and these companion distributions:
