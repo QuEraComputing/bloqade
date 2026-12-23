@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 from math import sqrt
-from typing import TYPE_CHECKING, Any, Protocol
-from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Self, Protocol
+from functools import cached_property
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from numpy.typing import NDArray, ArrayLike
+from bloqade.analysis.tomography import TomographyResult
 
 from ._state import State
 from ._measurements import Measurements
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
-    from bloqade.analysis.tomography import TomographyResult
 
 __all__ = ["Analysis"]
 
@@ -41,8 +42,9 @@ class Analysis:
 
     Supply exactly one input. A positional SDK simulator result supplies raw
     measurement columns, independent of decoded observables and kernel returns.
-    For several experiments, map each measurement basis to a result or a
-    (shots, bits) array. For hardware data, select a single subtask with
+    Use `Analysis.from_results` for multiple bases. An existing single-qubit
+    `TomographyResult` can also be passed directly to reuse its shots.
+    For hardware data, select a single subtask with
     `Analysis(samples=hardware_result.measurements[i])`. Raw loss markers
     must be handled before analysis. If the simulator already mapped loss
     to a bit, it cannot be distinguished from that outcome here.
@@ -72,15 +74,42 @@ class Analysis:
         1.0
         >>> Analysis(state_vector=[0, 1, 0, 0]).probabilities()
         {'10': 1.0}
-        >>> runs = Analysis({"XX": [[0, 1]], "ZZ": [[1, 1]]})
+        >>> runs = Analysis.from_results({"XX": [[0, 1]], "ZZ": [[1, 1]]})
         >>> runs.expectation("XX")
         -1.0
     """
 
+    @classmethod
+    def from_results(cls, results: Mapping[str, _MeasuredResult | ArrayLike]) -> Self:
+        """Combine measurements of the same preparation, keyed by readout basis.
+
+        Each value is a simulator result with raw measurements or a binary
+        array of shape (shots, bits). For one qubit, a flat shot array also
+        works. The number of shots can differ between bases. Column order
+        must agree across runs. For encoded qubits, pass the decoded shots.
+
+        Single-qubit X, Y and Z data enable density_matrix and fidelity_bloch
+        directly on this object. A subset still supports compatible Pauli
+        queries without requiring a complete tomography experiment.
+
+        Examples:
+            >>> data = Analysis.from_results({"X": [0, 1], "Y": [0, 1], "Z": [0, 0, 0]})
+            >>> data.density_matrix.real.tolist()
+            [[1.0, 0.0], [0.0, 0.0]]
+            >>> data.fidelity_bloch([0, 0, 1])
+            1.0
+        """
+        if not isinstance(results, Mapping):
+            raise TypeError("Pass a mapping from measurement basis to result.")
+        return cls(results)
+
     def __init__(
         self,
         result: (
-            _MeasuredResult | Mapping[str, _MeasuredResult | ArrayLike] | None
+            _MeasuredResult
+            | TomographyResult
+            | Mapping[str, _MeasuredResult | ArrayLike]
+            | None
         ) = None,
         *,
         samples: ArrayLike | None = None,
@@ -104,6 +133,8 @@ class Analysis:
             self._width = self._state.width
             return
 
+        if isinstance(result, TomographyResult):
+            result = result.shots_by_basis
         if isinstance(result, Mapping):
             if basis is not None or not result:
                 raise ValueError(
@@ -113,6 +144,9 @@ class Analysis:
                 rows = getattr(run, "measurements", run)
                 if rows is None:
                     raise ValueError(f"No raw measurements for {label}.")
+                rows = np.asarray(rows)
+                if rows.ndim == 1 and label in ("X", "Y", "Z"):
+                    rows = rows[:, None]
                 self._runs[label] = Measurements.from_samples(rows)
         else:
             if counts is not None:
@@ -230,13 +264,43 @@ class Analysis:
             raise ValueError("Standard error requires at least two recorded shots.")
         return sqrt(variance / (shots - 1))
 
-    def tomography(self) -> TomographyResult:
-        """Reconstruct a single qubit from separate X, Y and Z sample arrays."""
-        from bloqade.analysis.tomography import TomographyResult
+    @property
+    def shots_by_basis(self) -> dict[str, NDArray[np.uint8]]:
+        """Return independent flat arrays of single-qubit shots for each basis."""
+        if self.num_qubits != 1 or not self._runs:
+            raise ValueError("shots_by_basis requires single-qubit measurements.")
+        return {b: self.samples(basis=b)[:, 0] for b in self._runs}
 
+    def tomography(self) -> TomographyResult:
+        """Export a standalone TomographyResult for existing consumers."""
         if set(self._runs) != {"X", "Y", "Z"}:
             raise ValueError("Single-qubit tomography requires X, Y and Z samples.")
-        return TomographyResult({b: self.samples(basis=b)[:, 0] for b in self._runs})
+        return TomographyResult(self.shots_by_basis)
+
+    @cached_property
+    def _reconstruction(self) -> TomographyResult:
+        return self.tomography()
+
+    @property
+    def density_matrix(self) -> NDArray[np.complex128]:
+        """Return a copy of the supplied state or the single-qubit X/Y/Z estimate.
+
+        Finite-shot estimates use the original linear inversion from
+        TomographyResult and may have a negative eigenvalue. Converting a
+        state vector to a dense matrix requires 4**num_qubits entries.
+        """
+        if self._state is not None:
+            return self._state.density_matrix()
+        return self._reconstruction.density_matrix.copy()
+
+    def fidelity_bloch(
+        self, target_bloch: np.ndarray | Sequence[float], tol: float = 1e-10
+    ) -> float:
+        """Compare single-qubit X/Y/Z tomography with a target Bloch vector.
+
+        The squared norm of the target must be at most 1 + tol.
+        """
+        return self._reconstruction.fidelity_bloch(target_bloch, tol=tol)
 
     def plot_histogram(
         self, *, basis: str | None = None, ax: Axes | None = None

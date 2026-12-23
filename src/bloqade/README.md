@@ -26,6 +26,24 @@ its raw measurements. For a PyQrack kernel returning measured bits, use
 `Analysis(probabilities=task.batch_run(shots=1000))`. Keep the original
 shots or counts if you need a standard error.
 
+For single-qubit tomography, combine three runs of the same state preparation.
+Label each result with its measurement basis. The runs can have different shot
+counts. Here the flat arrays represent a qubit prepared in the +Y state.
+
+```python
+from bloqade.results import Analysis
+
+data = Analysis.from_results({"X": [0, 1], "Y": [0, 0, 0], "Z": [1, 0]})
+print(data.density_matrix)
+print(data.fidelity_bloch([0, 1, 0]))
+print(data.counts(basis="Y"))
+```
+
+You can also supply a single-column simulator result for each basis. For
+encoded qubits, use decoded shots. If you already have a `TomographyResult`
+from a postselection experiment, use `Analysis(result)` to access the same
+statistics.
+
 ## What gets installed
 
 `pip install bloqade` installs the Gemini SDK and these companion distributions:

@@ -9,6 +9,9 @@ def test_state_and_density_matrix_agree_in_qubit_order():
     psi = np.array([0, 0, 1, 1j], dtype=np.complex64) / np.sqrt(2)
     rho = np.outer(psi, psi.conj())
     for analysis in (Analysis(state_vector=psi), Analysis(density_matrix=rho)):
+        np.testing.assert_allclose(analysis.density_matrix, rho)
+        analysis.density_matrix[:] = 0
+        np.testing.assert_allclose(analysis.density_matrix, rho)
         assert analysis.probabilities() == pytest.approx({"01": 0.5, "11": 0.5})
         assert analysis.expectation("YI") == pytest.approx(1)
         assert analysis.expectation("IZ") == pytest.approx(-1)

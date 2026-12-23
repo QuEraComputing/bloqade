@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from bloqade.analysis.tomography import TomographyResult
 from bloqade.results import Analysis
 from bloqade.simulation import BackendSample
 
@@ -66,6 +67,60 @@ def test_single_qubit_tomography_uses_separate_sample_sets():
     assert result.fidelity_bloch([0, 0, 1]) == pytest.approx(1)
     with pytest.raises(ValueError, match="tomography"):
         Analysis(samples=[[0]]).tomography()
+
+
+def test_from_results_exposes_tomography_and_per_basis_statistics():
+    # Prepare the +Y state. The three experiments have different shot counts.
+    results = {
+        "Z": BackendSample(measurements=np.array([[0], [1]])),
+        "X": BackendSample(measurements=np.array([[0], [1], [1], [0]])),
+        "Y": BackendSample(measurements=np.zeros((3, 1), dtype=bool)),
+    }
+    data = Analysis.from_results(results)
+    assert data.counts(basis="X") == {"0": 2, "1": 2}
+    assert data.expectation("Y") == 1
+    np.testing.assert_allclose(data.density_matrix, [[0.5, -0.5j], [0.5j, 0.5]])
+    assert data.fidelity_bloch([0, 1, 0]) == pytest.approx(1)
+    assert data.fidelity_bloch([0, -1, 0]) == pytest.approx(0)
+    with pytest.raises(ValueError, match="squared norm"):
+        data.fidelity_bloch([0, 1.00001, 0])
+    with pytest.raises(ValueError, match="tol"):
+        data.fidelity_bloch([0, 1, 0], tol=-1e-5)
+
+    # Changes to exported arrays must not affect further queries.
+    data.density_matrix[:] = 0
+    data.shots_by_basis["Y"][:] = 1
+    assert data.expectation("Y") == 1
+    assert data.fidelity_bloch([0, 1, 0]) == pytest.approx(1)
+
+
+def test_from_results_accepts_existing_tomography_data():
+    # Finite shots can give a nonphysical linear estimate. Keep it unchanged.
+    shots = {"X": np.array([0, 0]), "Y": np.array([0]), "Z": np.array([0, 1])}
+    legacy = TomographyResult(shots)
+    for data in (Analysis.from_results(shots), Analysis(legacy)):
+        np.testing.assert_allclose(data.density_matrix, legacy.density_matrix)
+        for basis, rows in shots.items():
+            np.testing.assert_array_equal(data.shots_by_basis[basis], rows)
+        target = [1, 0, 0]
+        assert data.fidelity_bloch(target) == pytest.approx(
+            legacy.fidelity_bloch(target)
+        )
+
+
+def test_incomplete_tomography_keeps_individual_experiments_usable():
+    data = Analysis.from_results({"X": [0, 1], "Z": [[0], [0]]})
+    assert data.expectation("Z") == 1
+    with pytest.raises(ValueError, match="X, Y and Z"):
+        _ = data.density_matrix
+    with pytest.raises(ValueError, match="X, Y and Z"):
+        data.fidelity_bloch([0, 0, 1])
+    with pytest.raises(ValueError, match="per column"):
+        Analysis.from_results({"X": [[1, 0]]})
+    with pytest.raises(ValueError, match="nonempty"):
+        Analysis.from_results({"Y": []})
+    with pytest.raises(ValueError, match="No raw measurements"):
+        Analysis.from_results({"Z": BackendSample(detectors=np.array([[1]]))})
 
 
 def test_probabilities_do_not_invent_counts_or_sampling_error():

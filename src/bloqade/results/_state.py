@@ -1,7 +1,7 @@
 """Exact probabilities and Pauli expectations for precomputed quantum states."""
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import NDArray, ArrayLike
 
 
 class State:
@@ -57,6 +57,12 @@ class State:
 
         self.width = size.bit_length() - 1
         self._data = data
+
+    def density_matrix(self) -> NDArray[np.complex128]:
+        """Materialize the state in its original basis order."""
+        if self._data.ndim == 1:
+            return np.outer(self._data, self._data.conj())
+        return self._data.copy()
 
     def probabilities(self) -> dict[str, float]:
         """Return nonzero computational-basis probabilities in qubit order."""
