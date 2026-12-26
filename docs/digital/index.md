@@ -9,13 +9,13 @@
 The digital submodule of Bloqade, called `bloqade-circuit` defines a set of embedded domain-specific languages (eDSLs) that can be used to define digital quantum programs.
 These programs are intended for both simulation and to be run on hardware. This package is open source and can be found [on GitHub](https://github.com/QuEraComputing/bloqade-circuit).
 
-Please refer to the [Dialects and Kernels](./dialects_and_kernels) section of this documentation for an overview over the most important eDSLs.
-The infrastructure behind these compilers is built on top of [Kirin](https://queracomputing.github.io/kirin/latest/).
+Please refer to the [Dialects and Kernels](https://bloqade.quera.com/docs/program/domain-specific-languages/) section of this documentation for an overview over the most important eDSLs.
+The infrastructure behind these compilers is built on top of [Kirin](https://bloqade.quera.com/tools/kirin/).
 
-It is easiest to learn how to use this package by checking out the [examples & tutorials section](./examples/index.md), where we show how you can build and study different quantum programs written in different DSLs.
+It is easiest to learn how to use this package by checking out the [examples & tutorials section](https://bloqade.quera.com/docs/program/tutorials/), where we show how you can build and study different quantum programs written in different DSLs.
 You can also find the corresponding scripts in [jupytext format](https://jupytext.readthedocs.io/en/latest/) at the [bloqade repository](https://github.com/QuEraComputing/bloqade) under `docs/digital/examples/`.
 
-Finally, if you want the full details on the API, please refer to the [API reference documentation](../../reference/bloqade-circuit/src/bloqade/device/).
+Finally, if you want the full details on the API, please refer to the [API reference documentation](https://bloqade.quera.com/docs/reference/bloqade/stable/express/).
 
 ## Installation
 
@@ -42,7 +42,7 @@ pip install bloqade-circuit[cirq,qasm2,stim]
 
 ## TL;DR
 
-Here's a GHZ preparation circuit with a measurement at the end written in the [`squin`](../../reference/bloqade-circuit/src/bloqade/squin/) dialect:
+Here's a GHZ preparation circuit with a measurement at the end written in the [`squin`](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/) dialect:
 
 ```python
 from bloqade import squin
@@ -59,4 +59,4 @@ def ghz(n: int):
     return squin.broadcast.measure(q)
 ```
 
-Here are [some more examples](./examples/index.md).
+Here are [some more examples](https://bloqade.quera.com/docs/program/tutorials/).
