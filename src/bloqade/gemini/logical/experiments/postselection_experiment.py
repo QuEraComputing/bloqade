@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from importlib.util import find_spec
 from collections.abc import Mapping
 
 import stim
 import numpy as np
 from kirin import ir
-from bloqade.decoders import BaseDecoder
+from bloqade.decoders import BaseDecoder, MILPDecoder
 from bloqade.analysis.tomography import TomographyResult
 
 from bloqade.simulation import TsimSimulatorBackend
@@ -222,6 +223,11 @@ class PostSelectionExperiment:
         dems_bases = self._postselection_exp_cache.dems
         if dems_bases is None:
             raise RuntimeError("dems must be called before initialize_decoders.")
+        if self.decoder is MILPDecoder and find_spec("pulp") is None:
+            raise ImportError(
+                "MILPDecoder requires PuLP. Install a compatible version and the "
+                "default HiGHS solver with pip install 'bloqade[decoding]'"
+            )
         decoders_bases: dict[str, tuple[BaseDecoder, BaseDecoder]] = {}
         # NOTE: there is a question of if we want to support multi-qubit
         # tomography in this experiment. For now, probably not; if we did, we
