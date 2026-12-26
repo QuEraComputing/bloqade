@@ -15,7 +15,11 @@ from bloqade.lanes.analysis.atom import AtomState
 from bloqade.lanes.bytecode.encoding import MoveType, LaneAddress, LocationAddress
 
 from bloqade.gemini.visualize._mp4 import mp4_writer, hold_frames
-from bloqade.gemini.visualize.arch import ArchVisualizer, bus_preview_label
+from bloqade.gemini.visualize.arch import (
+    ArchVisualizer,
+    _playback_options,
+    bus_preview_label,
+)
 from bloqade.gemini.visualize.artist import MovePath, DebugStep, collect_debug_steps
 from bloqade.gemini.visualize.plotly_circuit import (
     CIRCUIT_X_AXIS,
@@ -224,13 +228,13 @@ def _atom_trace(
 def _gate_applies_to_location(
     statement: ir.Statement, location: LocationAddress
 ) -> bool:
-    if isinstance(statement, (move.LocalR, move.LocalRz, move.StarRz)):
+    if isinstance(statement, (move.LocalR, move.StarR, move.LocalRz, move.StarRz)):
         return location in statement.location_addresses
     if isinstance(statement, (move.GlobalR, move.GlobalRz)):
         return True
     if isinstance(statement, move.CZ):
         return location.zone_id == statement.zone_address.zone_id
-    if isinstance(statement, move.EndMeasure):
+    if isinstance(statement, (move.EndMeasure, move.Measure)):
         return any(
             location.zone_id == address.zone_id for address in statement.zone_addresses
         )
@@ -404,7 +408,7 @@ def _gate_trace(
     go = _plotly()
     statement = step.statement
     description = gate_description(step)
-    local_gate_types = (move.LocalR, move.LocalRz, move.StarRz)
+    local_gate_types = (move.LocalR, move.StarR, move.LocalRz, move.StarRz)
     if isinstance(statement, local_gate_types):
         positions = [
             arch_spec.get_position(location)
@@ -412,7 +416,7 @@ def _gate_trace(
         ]
         color = (
             colors["local_r"]
-            if isinstance(statement, move.LocalR)
+            if isinstance(statement, (move.LocalR, move.StarR))
             else colors["local_rz"]
         )
         return go.Scatter(
@@ -439,7 +443,7 @@ def _gate_trace(
     elif isinstance(statement, move.CZ):
         region = _zone_gate_bounds({statement.zone_address.zone_id}, arch_spec)
         color = colors["cz"]
-    elif isinstance(statement, move.EndMeasure):
+    elif isinstance(statement, (move.EndMeasure, move.Measure)):
         region = _zone_gate_bounds(
             {address.zone_id for address in statement.zone_addresses},
             arch_spec,
@@ -545,7 +549,10 @@ def _circuit_panel_layout(
     circuit_px = min(
         max(_CIRCUIT_ROW_PX * qubit_count + 70, _CIRCUIT_MIN_PX), _CIRCUIT_MAX_PX
     )
-    total_height = height + circuit_px + _CIRCUIT_GAP_PX
+    # Small notebook outputs must still leave a positive architecture domain
+    # after Plotly reserves its margins and the slider.
+    min_height = _DEBUGGER_MARGIN["t"] + _DEBUGGER_MARGIN["b"] + 150
+    total_height = max(height, min_height) + circuit_px + _CIRCUIT_GAP_PX
     plot_area = total_height - _DEBUGGER_MARGIN["t"] - _DEBUGGER_MARGIN["b"]
     circuit_fraction = circuit_px / plot_area
     gap_fraction = _CIRCUIT_GAP_PX / plot_area
@@ -563,10 +570,7 @@ def _circuit_panel_layout(
             "zeroline": False,
             "showticklabels": False,
             "title": {
-                "text": (
-                    "Executed circuit (synced to the step slider; "
-                    "click a gate to jump to its step)"
-                ),
+                "text": "Executed circuit · Click a gate to jump",
                 "font": {"size": 12},
             },
         },
@@ -709,6 +713,7 @@ def build_plotly_debugger_figure(
     figure.add_traces(initial_data)
     figure.frames = frames
 
+    frame_duration_ms = max(1, round(pause_time * 1000))
     sliders = []
     debugger_update_menus = []
     if interactive and frames:
@@ -730,6 +735,7 @@ def build_plotly_debugger_figure(
             debugger_update_menus = [
                 {
                     "type": "buttons",
+                    "name": "playback",
                     "direction": "left",
                     "x": 0.0,
                     "xanchor": "left",
@@ -742,18 +748,7 @@ def build_plotly_debugger_figure(
                         {
                             "label": "Play steps",
                             "method": "animate",
-                            "args": [
-                                None,
-                                {
-                                    "fromcurrent": True,
-                                    "mode": "immediate",
-                                    "frame": {
-                                        "duration": max(1, round(pause_time * 1000)),
-                                        "redraw": True,
-                                    },
-                                    "transition": {"duration": 0},
-                                },
-                            ],
+                            "args": [None, _playback_options(frame_duration_ms)],
                         },
                         {
                             "label": "Pause",
@@ -800,6 +795,8 @@ def build_plotly_debugger_figure(
             "bloqadePlotlyDebugger": {
                 "stepCount": len(steps),
                 "frameCount": len(frames),
+                "frameDurationMs": frame_duration_ms,
+                "autoPlay": not interactive,
                 "frameNames": [frame.name for frame in frames],
                 "routeTraceCount": route_trace_count,
                 "architectureTraceCount": architecture_trace_count,
@@ -813,38 +810,6 @@ def build_plotly_debugger_figure(
         **circuit_layout,
     )
     return figure
-
-
-def _in_jupyter_kernel() -> bool:
-    try:
-        from IPython.core.getipython import get_ipython
-    except ImportError:
-        return False
-    shell = get_ipython()
-    return shell is not None and type(shell).__name__ == "ZMQInteractiveShell"
-
-
-def _show_plotly_debugger(
-    figure: Figure,
-    *,
-    renderer: str | None,
-    auto_play: bool,
-    frame_duration_ms: int,
-) -> None:
-    selected_renderer = renderer
-    if selected_renderer is None and not _in_jupyter_kernel():
-        selected_renderer = "browser"
-    figure.show(
-        renderer=selected_renderer,
-        config={"responsive": True, "scrollZoom": True},
-        auto_play=auto_play,
-        animation_opts={
-            "frame": {"duration": frame_duration_ms, "redraw": True},
-            "transition": {"duration": 0},
-            "fromcurrent": True,
-            "mode": "immediate",
-        },
-    )
 
 
 def _export_plotly_mp4(figure: Figure, path: str | Path, pause_time: float) -> None:
@@ -926,18 +891,23 @@ def plotly_debugger(
         arch_spec: Architecture used to compile ``mt``.
         interactive: Include a step slider. For multiple steps, use the
             buttons or press Left to go back one step and Right to advance.
-            The standalone browser opens with the plot focused. In a notebook,
+            Home and End jump to the first and last steps. The standalone
+            browser opens with the plot focused. In a notebook,
             click the plot first. Play and Pause control playback. When false,
             the figure automatically plays all steps.
         pause_time: Seconds between steps during playback.
         atom_marker: Matplotlib-style marker name for atoms (for example,
             ``"o"`` or ``"s"``), or a Plotly marker symbol.
         show: Display the figure immediately. Set false to customize it first.
+            The returned figure keeps the same playback defaults in notebooks,
+            ``show()``, ``to_html()``, and ``write_html()``. Pass ``auto_play`` or
+            ``animation_opts`` on display or export to override them.
         renderer: Explicit Plotly renderer. The default embeds in Jupyter and
             uses ``"browser"`` in a regular Python process.
         theme: Initial light or dark theme.
-        height: Height of the architecture panel in pixels. The executed
-            circuit panel, when shown, is added above it.
+        height: Height of the architecture panel in pixels. With a circuit,
+            this is at least 380 pixels to leave room for controls. The
+            executed circuit panel is added above it.
         show_circuit: Render the executed circuit above the architecture, one
             column per gate step. The active step's column is highlighted and
             kept in view; clicking a gate jumps the debugger to its step.
@@ -970,11 +940,6 @@ def plotly_debugger(
         _export_plotly_mp4(figure, to_mp4, pause_time)
         return None if show else figure
     if show:
-        _show_plotly_debugger(
-            figure,
-            renderer=renderer,
-            auto_play=not interactive,
-            frame_duration_ms=max(1, round(pause_time * 1000)),
-        )
+        figure.show(renderer=renderer)
         return None
     return figure

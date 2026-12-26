@@ -54,12 +54,25 @@ function fixture(occupied, debuggerOptions = {}) {
   }
   plot.data = [{x: [0], y: [0], customdata: [siteData]}];
   if (occupied) {
-    plot.data.push({meta: {bloqadeTraceKind: 'atom'}, customdata: [atomData]});
+    plot.data.push({meta: {bloqadeTraceKind: 'atom'}, customdata: [atomData], x: [0], y: [0]});
   }
   plot._fullLayout = {
-    xaxis: {_offset: 10, l2p: (x) => 100 * x},
-    yaxis: {_offset: 20, l2p: (y) => 100 * y}
+    xaxis: {_offset: 10, _length: 500, l2p: (x) => 100 * x},
+    yaxis: {_offset: 20, _length: 300, l2p: (y) => 100 * y}
   };
+  if (debuggerOptions.denseCircuit) {
+    plot.data.push({
+      meta: {bloqadeTraceKind: 'circuitGate'},
+      marker: {symbol: ['square', 'circle', 'diamond'], size: [22, 11, 26]},
+      mode: 'markers+text', text: ['Rz', '', 'R']
+    });
+    plot.layout.yaxis2 = {
+      tickvals: [0, -1, -2, -3, -4, -5],
+      ticktext: ['q0', 'q2', 'q4', 'q6', 'q8', 'q10']
+    };
+    plot._fullLayout.xaxis2 = {_length: 600, range: [0, 12]};
+    plot._fullLayout.yaxis2 = {_length: 36, range: [-5.5, 0.5]};
+  }
   plot.querySelector = (selector) => {
     if (selector === '[data-arch-visualizer-path-overlays]') return overlay;
     if (selector === '.hoverlayer') return hover;
@@ -79,6 +92,7 @@ function fixture(occupied, debuggerOptions = {}) {
   plot.getBoundingClientRect = () => ({left: 0, top: 0});
   const animateCalls = [];
   const relayoutCalls = [];
+  const updateCalls = [];
   vm.runInNewContext(source, {
     document: {
       getElementById: () => plot,
@@ -88,6 +102,10 @@ function fixture(occupied, debuggerOptions = {}) {
     window: {
       setTimeout: (callback) => callback(),
       Plotly: {
+        update: (_plot, data, layout, indices) => {
+          updateCalls.push(plain({data, layout, indices}));
+          return Promise.resolve();
+        },
         animate: (_plot, frames, options) => {
           animateCalls.push({frames, options});
           return Promise.resolve();
@@ -103,7 +121,8 @@ function fixture(occupied, debuggerOptions = {}) {
     }
   });
   return {
-    plot, siteData, atomData, domEvents, domOptions, animateCalls, relayoutCalls,
+    plot, overlay, siteData, atomData, domEvents, domOptions, animateCalls, relayoutCalls,
+    updateCalls,
     emit: (name, event) => events[name].forEach((handler) => handler(event)),
     move: (event) => domEvents.mousemove.forEach((handler) => handler(event)),
     leave: () => domEvents.mouseleave.forEach((handler) => handler()),
@@ -199,6 +218,22 @@ test('left and right step once when a navigation button has keyboard focus', () 
   assert.equal(next.disabled, false);
   assert.deepEqual(f.animateCalls.map((call) => plain(call.frames)),
     [['step-2'], ['step-1']]);
+});
+
+test('Home and End jump to the first and last frame of the focused plot', () => {
+  const f = fixture(false, {
+    frameNames: ['step-0', 'step-1', 'step-2'], hasSlider: true, activeStep: 1
+  });
+  f.keydown(keyEvent('End', {tagName: 'INPUT'}));
+  f.keydown({...keyEvent('Home', f.plot), ctrlKey: true});
+  assert.equal(f.animateCalls.length, 0);
+  for (const [key, index] of [['End', 2], ['Home', 0]]) {
+    const event = keyEvent(key, f.plot);
+    f.keydown(event);
+    assert.equal(event.prevented, true);
+    assert.equal(f.plot.layout.sliders[0].active, index);
+    assert.deepEqual(plain(f.animateCalls.at(-1).frames), [`step-${index}`]);
+  }
 });
 
 test('horizontal arrow keys leave browser shortcuts alone', () => {
@@ -358,8 +393,86 @@ test('pointer proximity previews a site even when another overlay captures hover
   const f = fixture(true);
   f.move({clientX: 10, clientY: 20});
   assert.equal(f.lanes().length, 1);
+  const tooltip = f.plot.children.find((child) =>
+    'data-arch-visualizer-lane-tooltip' in child.attributes
+  );
+  assert.match(tooltip.innerHTML, /atom 7/);
+  f.emit('plotly_hover', {points: [], event: {clientX: 10, clientY: 20}});
+  assert.equal(tooltip.style.display, 'block');
   f.move({clientX: 300, clientY: 300});
   assert.equal(f.lanes().length, 0);
+  assert.equal(tooltip.style.display, 'none');
+});
+
+test('dense circuits thin labels and resize gates until zoomed in', () => {
+  const f = fixture(false, {denseCircuit: true});
+  assert.equal(f.updateCalls.length, 1);
+  const {data, layout, indices} = f.updateCalls[0];
+  assert.deepEqual(indices, [1]);
+  assert.equal(data.mode, 'markers');
+  assert.ok(data['marker.size'][0].every((size) => size > 0 && size < 6));
+  assert.deepEqual(layout['yaxis2.tickvals'], [0, -3]);
+  assert.deepEqual(layout['yaxis2.ticktext'], ['q0', 'q6']);
+  // Plotly.update and subsequent animation frames trigger afterplot too.
+  f.emit('plotly_afterplot');
+  assert.equal(f.updateCalls.length, 1);
+
+  f.plot._fullLayout.yaxis2.range = [-1, 0];
+  f.emit('plotly_afterplot');
+  const zoomed = f.updateCalls.at(-1);
+  assert.equal(zoomed.data.mode, 'markers+text');
+  assert.deepEqual(zoomed.data['marker.size'], [[22, 11, 26]]);
+  assert.deepEqual(zoomed.layout['yaxis2.ticktext'], f.plot.layout.yaxis2.ticktext);
+
+  // Resizing a narrow notebook can crowd columns even with enough row space.
+  f.plot._fullLayout.xaxis2._length = 96;
+  f.emit('plotly_afterplot');
+  assert.equal(f.updateCalls.at(-1).data.mode, 'markers');
+  assert.ok(f.updateCalls.at(-1).data['marker.size'][0].every((size) => size < 8));
+});
+
+test('previews follow the selected endpoint in either direction', () => {
+  const f = fixture(false);
+  const meta = f.plot.layout.meta;
+  Object.assign(meta.archVisualizerSiteLanePaths[0], {
+    source: '(0, 0, 0)', destination: '(0, 0, 1)', previewLabel: 'Site bus 0'
+  });
+  meta.archVisualizerSiteLanePathRefs['0,0,1'] = [[0, true]];
+  f.plot.data[0].x.push(1);
+  f.plot.data[0].y.push(0);
+  f.plot.data[0].customdata.push([0, 0, 1, 1, 0]);
+  for (const [from, to] of [[1, 0], [0, 1]]) {
+    f.move({clientX: 10 + 100 * from, clientY: 20});
+    const target = f.overlay.children.find((node) =>
+      node.isConnected && 'data-arch-visualizer-site-lane-hit-target' in node.attributes
+    );
+    target.mouseenter({clientX: 60, clientY: 20});
+    const tooltip = f.plot.children.find((child) =>
+      'data-arch-visualizer-lane-tooltip' in child.attributes
+    );
+    assert.equal(tooltip.textContent,
+      `Site bus 0\nsource: (0, 0, ${from})\ndestination: (0, 0, ${to})`);
+  }
+});
+
+test('zoomed lane previews and hit targets stay within the architecture axes', () => {
+  const f = fixture(false);
+  const {xaxis, yaxis} = f.plot._fullLayout;
+  xaxis._length = 60;
+  yaxis._length = 70;
+  f.move({clientX: 10, clientY: 20});
+  assert.equal(f.lanes().length, 1);
+  assert.equal(f.overlay.style.clipPath, 'polygon(10px 20px, 70px 20px, 70px 90px, 10px 90px) view-box');
+
+  // After a resize the SVG can survive with a different axis extent.
+  xaxis._length = 80;
+  f.emit('plotly_relayout', {});
+  assert.equal(f.overlay.style.clipPath, 'polygon(10px 20px, 90px 20px, 90px 90px, 10px 90px) view-box');
+  f.move({clientX: 9, clientY: 20});
+  assert.equal(f.lanes().length, 0, 'pointer in a margin');
+  xaxis.l2p = () => -4;
+  f.move({clientX: 10, clientY: 20});
+  assert.equal(f.lanes().length, 0, 'site just outside the zoomed area');
 });
 
 test('only pinch (ctrl+wheel) reaches Plotly wheel zoom', () => {
@@ -375,6 +488,19 @@ test('only pinch (ctrl+wheel) reaches Plotly wheel zoom', () => {
   };
   assert.equal(wheel(false), true);
   assert.equal(wheel(true), false);
+});
+
+test('changing steps dismisses a tooltip for the previous atom state', () => {
+  const f = fixture(true, {frameNames: ['load', 'move'], hasSlider: true});
+  f.emit('plotly_hover', {points: [{
+    curveNumber: 1, customdata: f.atomData, x: 0, y: 0
+  }]});
+  const tooltip = f.plot.children.find((child) =>
+    'data-arch-visualizer-lane-tooltip' in child.attributes
+  );
+  assert.equal(tooltip.style.display, 'block');
+  f.emit('plotly_animatingframe', {name: 'move'});
+  assert.equal(tooltip.style.display, 'none');
 });
 
 for (const kind of ['empty site', 'occupied site', 'atom']) {
@@ -507,16 +633,14 @@ function panelFixture(previewMode) {
   const nodes = panel === undefined ? [] : panel.descendants();
   return {
     plot, panel, restyleCalls,
+    restyled: () => events.plotly_restyle.forEach((handler) => handler()),
     checkboxes: nodes.filter((node) => node.type === 'checkbox'),
-    buttons: nodes.filter((node) => node.tag === 'button'),
+    buttons: nodes.filter((node) => node.tag === 'button' && ['Undo', 'Redo'].includes(node.textContent)),
+    counts: nodes.filter((node) => node.tag === 'summary').map((summary) => summary.children[0]),
     swatches: nodes.filter(
       (node) => 'data-arch-visualizer-bus-color' in node.attributes
     ),
-    // Click an update-menu button the way the capture-phase handler sees it.
-    clickMenuButton: (label) => domEvents.click.forEach((handler) => handler({
-      target: {closest: (selector) =>
-        selector === 'g.updatemenu-button' ? {textContent: label} : null}
-    }))
+    clickMenuButton: (label) => nodes.find((node) => node.title === label).dispatch('click')
   };
 }
 
@@ -531,7 +655,7 @@ test('the panel lists every bus with its colour and current visibility', () => {
     f.swatches.map((swatch) => swatch.attributes['data-arch-visualizer-bus-color']),
     ['hsl(0, 68%, 40%)', 'hsl(138, 68%, 40%)', 'hsl(275, 68%, 40%)']
   );
-  // Undo/redo, then the three group headings.
+  assert.deepEqual(f.counts.map((count) => count.textContent), ['0 / 1', '1 / 1', '0 / 1']);
   assert.equal(f.buttons.length, 2);
   assert.deepEqual(f.buttons.map((button) => button.textContent), ['Undo', 'Redo']);
   // Nothing to undo yet from the initial state.
@@ -569,6 +693,22 @@ test('undo and redo walk the visibility history', () => {
   assert.equal(redo.disabled, true);
 });
 
+test('legend changes update checkboxes and share history with the panel', () => {
+  const f = panelFixture('hover');
+  const [undo, redo] = f.buttons;
+  f.plot.data[0].visible = true;
+  f.plot.data[1].visible = 'legendonly';
+  f.restyled();
+  f.restyled(); // Redrawing unchanged traces should not insert an undo step.
+  assert.deepEqual(f.checkboxes.map((box) => box.checked), [true, false, false]);
+  assert.equal(undo.disabled, false);
+  undo.dispatch('click');
+  assert.deepEqual(f.checkboxes.map((box) => box.checked), [false, true, false]);
+  assert.equal(undo.disabled, true);
+  redo.dispatch('click');
+  assert.deepEqual(f.checkboxes.map((box) => box.checked), [true, false, false]);
+});
+
 test('the clear and show-all menu buttons drive every bus', () => {
   const f = panelFixture('hover');
 
@@ -584,8 +724,5 @@ test('the clear and show-all menu buttons drive every bus', () => {
     update: {visible: ['legendonly', 'legendonly', 'legendonly']}, indices: [0, 1, 2]
   });
 
-  // A label the controller does not know is ignored rather than mis-dispatched.
-  const before = f.restyleCalls.length;
-  f.clickMenuButton('Play steps');
-  assert.equal(f.restyleCalls.length, before);
+  assert.deepEqual(f.counts.map((count) => count.textContent), ['0 / 1', '0 / 1', '0 / 1']);
 });

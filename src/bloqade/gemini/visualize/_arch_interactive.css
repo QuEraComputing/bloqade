@@ -1,0 +1,131 @@
+/* Scope controls to the figure, including when multiple figures share a notebook. */
+[data-bloqade-view] {
+  --bq-border: #cbd5e1;
+  --bq-soft: #f1f5f9;
+  --bq-accent: #5233c7;
+  --bq-selected: #ede9fe;
+  --bq-muted: #52627a;
+}
+[data-bloqade-view="dark"] {
+  --bq-border: #41516a;
+  --bq-soft: #1e293b;
+  --bq-accent: #c4b5fd;
+  --bq-selected: #362e60;
+  --bq-muted: #b6c2d6;
+}
+[data-bloqade-view]:focus-visible {
+  outline: 2px solid var(--bq-accent);
+  outline-offset: -2px;
+}
+[data-bloqade-view] .bq-controls {
+  position: absolute;
+  z-index: 1001;
+  font: 13px/1.4 system-ui, sans-serif;
+  color: var(--bq-text);
+  box-sizing: border-box;
+}
+[data-bloqade-view] .bq-controls[hidden],
+[data-bloqade-view] .bq-controls [hidden] {
+  display: none !important;
+}
+[data-bloqade-view] .bq-toolbar {
+  top: 50px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+[data-bloqade-view] .bq-group {
+  display: flex;
+  gap: 4px;
+}
+/* The Plotly mode bar stays visible on touch screens. Put it below the title. */
+[data-bq-stacked] .modebar-container {
+  top: 36px !important;
+}
+[data-bq-stacked] .bq-toolbar {
+  top: 72px;
+}
+[data-bloqade-view] .bq-controls button {
+  border: 1px solid var(--bq-border);
+  border-radius: 6px;
+  padding: 7px 11px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  background: var(--bq-paper);
+  cursor: pointer;
+}
+[data-bloqade-view] .bq-controls button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+[data-bloqade-view] .bq-controls button:hover:enabled,
+[data-bloqade-view] .bq-controls summary:hover,
+[data-bloqade-view] .bq-controls label:hover {
+  background: var(--bq-soft);
+}
+[data-bloqade-view] .bq-controls button[aria-pressed="true"],
+[data-bloqade-view] .bq-controls button[aria-expanded="true"] {
+  color: var(--bq-accent);
+  background: var(--bq-selected);
+  border-color: var(--bq-accent);
+}
+[data-bloqade-view] .bq-controls button.bq-play {
+  color: #fff;
+  background: #6042d7;
+  border-color: #6042d7;
+}
+[data-bloqade-view] .bq-controls button.bq-play:hover { background: #5036b7; }
+[data-bloqade-view] .bq-hint {
+  color: var(--bq-muted);
+  font-size: 12px;
+}
+[data-bloqade-view] [data-arch-visualizer-bus-selectors] {
+  right: 14px;
+  width: min(232px, 94%);
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bq-paper);
+  border: 1px solid var(--bq-border);
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgb(15 23 42 / 7%);
+}
+[data-bloqade-view] .bq-controls .bq-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 0;
+}
+[data-bloqade-view] .bq-actions button { padding: 5px 6px; }
+[data-bloqade-view] .bq-controls summary {
+  cursor: pointer;
+  user-select: none;
+  padding: 10px 4px;
+  border-top: 1px solid var(--bq-border);
+  font-weight: 500;
+}
+[data-bloqade-view] .bq-controls summary span {
+  float: right;
+  color: var(--bq-muted);
+  font-variant-numeric: tabular-nums;
+}
+[data-bloqade-view] .bq-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 6px 3px;
+  cursor: pointer;
+  font-size: 12px;
+  margin: 0;
+}
+[data-bloqade-view] .bq-controls input { accent-color: #6042d7; }
+[data-bloqade-view] [data-arch-visualizer-bus-color] {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: 50%;
+}

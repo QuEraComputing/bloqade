@@ -290,17 +290,6 @@ def test_render_generator_holds_steps_that_neither_gate_nor_move(
     assert advance(0) is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "EndMeasure re-animates the preceding transport. collect_debug_steps "
-        "records the statement's *input* state, which is the same AtomState "
-        "object the preceding Move produced -- prev_lanes included -- so "
-        "move_renderer builds a renderer for a move that already played. "
-        "Delete this marker once the measurement step stops carrying the "
-        "previous step's lanes."
-    ),
-)
 def test_render_generator_does_not_replay_the_move_on_end_measure(
     transport_arch_spec: ArchSpec, axes
 ) -> None:
@@ -313,7 +302,6 @@ def test_render_generator_does_not_replay_the_move_on_end_measure(
 
     total_frames, advance = get_renderer(kinds.index("EndMeasure"))
 
-    # Today this is ("_move_renderer", move_frames): the identical animation.
     assert advance.__name__ == "_no_op"
     assert total_frames != move_frames
 

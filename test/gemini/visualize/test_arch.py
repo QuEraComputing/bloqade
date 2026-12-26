@@ -259,9 +259,7 @@ def test_plot_interactive_supports_click_previews_and_dashed_buses(
         for path in figure.layout.meta["archVisualizerSiteLanePaths"]
     )
     html = figure.to_html(full_html=False, include_plotlyjs=False)
-    assert "plot.addEventListener('click', function (event)" in html
     assert "const selectedSites = new Map()" in html
-    assert "toggleSelectedSite(siteCustomdata)" in html
     assert "drawnPathIndices.has(pathIndex)" in html
     assert "data-arch-visualizer-lane-path-index" in html
     assert "plot.on('plotly_animated'" in html
@@ -313,7 +311,6 @@ def test_plot_interactive_html_highlights_hovered_bus(
     assert "data-arch-visualizer-site-lane" in html
     assert "function siteCustomdataAt(x, y)" in html
     assert ".map((item) => siteCustomdataAt(item.x, item.y))" in html
-    assert "function siteCustomdataNearPointer(event)" in html
     assert "plot.addEventListener('mousemove'" in html
     assert "activateSiteLaneOverlays(siteCustomdataNearPointer(event))" in html
     assert "element.isConnected" in html
@@ -322,7 +319,7 @@ def test_plot_interactive_html_highlights_hovered_bus(
     assert "data-arch-visualizer-bus-selectors" in html
     assert "data-arch-visualizer-bus-color" in html
     assert "checkbox.type = 'checkbox'" in html
-    assert "text.textContent = `ID ${control.busId} · ${control.label}`" in html
+    assert "text.textContent = control.label" in html
     assert "archVisualizerSiteLanePathRefs" in html
     assert "stroke-opacity', '0.42'" in html
     assert "data-arch-visualizer-path-overlays" in html
@@ -620,8 +617,8 @@ def test_plot_interactive_controls_can_show_and_clear_all_bus_previews(
     assert show_button.method == "restyle"
     assert "setAllBusPreviews(false, true)" in html
     assert "setAllBusPreviews(true, true)" in html
-    assert "target.closest('g.updatemenu-button')" in html
-    assert "plot.on('plotly_buttonclicked'" not in html
+    assert "data-bloqade-view" in html
+    assert "/* controls.css */" not in html
     assert "syncBusCheckboxes()" in html
     assert "selectedSites.clear()" in html
     assert "clearSiteLaneOverlays()" in html
