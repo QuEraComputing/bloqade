@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import math
 from typing import Any, cast
 from dataclasses import dataclass
@@ -397,6 +398,17 @@ def test_postselection_experiment_initializes_upstream_table_decoders(msd_mld_de
     for factory, full in msd_mld_decoders.values():
         assert type(factory) is UpstreamTableDecoder
         assert type(full) is UpstreamTableDecoder
+
+
+def test_milp_decoder_recommends_decoding_extra_when_pulp_is_missing(
+    msd_circuits, tomography_circuits, msd_mld_dems, monkeypatch
+):
+    monkeypatch.setitem(sys.modules, "pulp", None)
+    exp = PostSelectionExperiment(*msd_circuits, tomography_circuits, MILPDecoder)
+    exp._postselection_exp_cache.dems = msd_mld_dems
+
+    with pytest.raises(ImportError, match=r"pip install 'bloqade\[decoding\]'"):
+        exp.initialize_decoders()
 
 
 def test_postselection_experiment_initialize_mle_decoders_validate_width(
