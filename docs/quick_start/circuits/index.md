@@ -82,12 +82,11 @@ from bloqade.tsim import Circuit
 def main():
     q = squin.qalloc(2)
     squin.h(q[0])
-    squin.t(q[0])
     squin.broadcast.depolarize(0.01, q)
     squin.cx(q[0], q[1])
     bits = squin.broadcast.measure(q)
     squin.set_detector(bits, coordinates=[0, 1])
-    squin.set_observable([bits[0]], idx=0)
+    squin.set_observable([bits[0]])
 
 
 circuit = Circuit(main)
