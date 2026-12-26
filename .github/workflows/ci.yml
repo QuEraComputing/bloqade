@@ -12,6 +12,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sdk-version:
+    name: Check SDK pins and release target
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate dependency changes against the target release line
+        env:
+          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          git fetch --depth=1 --no-tags origin 'refs/tags/v*:refs/tags/v*'
+          python3 .github/scripts/bump_dependencies.py --check --base-branch "$BASE_BRANCH"
+
   build:
     runs-on: ubuntu-latest
     strategy:
@@ -33,7 +45,7 @@ jobs:
       # pyqrack-cpu 1.x that bloqade-circuit's simulator targets, which breaks
       # every PyQrack-backed test (`unexpected keyword argument 'qubitCount'`).
       - name: Install the project
-        run: uv sync --all-extras --no-extra pyqrack-accel --dev
+        run: uv sync --locked --all-extras --no-extra pyqrack-accel --dev
       - name: Run tests
         run: uv run --locked --all-extras --no-extra pyqrack-accel pytest
 
