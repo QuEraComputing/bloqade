@@ -25,6 +25,7 @@ from bloqade.lanes.validation.terminal_measurement import (
 )
 
 from bloqade.gemini.steane_defaults import STEANE7_PHYSICAL_QUBITS
+from bloqade.gemini.logical._rotations import rewrite_body_rotations
 
 
 @ir.dialect_group(
@@ -35,6 +36,11 @@ def kernel(self):
 
     Aggressive inlining and unrolling are enabled by default. Set
     ``aggressive_unroll=False`` to use the standard pass pipeline instead.
+
+    The first gate on a qubit may be any rotation, which prepares its initial
+    state. After that, ``rx``, ``ry``, ``rz`` and ``u3`` are accepted only at
+    multiples of π/2 and compile to the equivalent Clifford gate, up to global
+    phase.
 
     The number of physical qubits per logical qubit is fixed at Steane
     [[7,1,3]]'s seven. It is not configurable: this is the first version of
@@ -107,6 +113,7 @@ def kernel(self):
             runner = address_analysis.run
 
         address_frame, _ = runner(mt)
+        rewrite_body_rotations(mt, address_frame.entries)
 
         # NOTE: the code distance is hard-coded to Steane [[7,1,3]] because this
         # is the first version of gemini-qec, where the logical-to-physical
