@@ -204,8 +204,12 @@ def exact(
         and grid[0] < grid[-1]
         and np.array_equal(grid, np.linspace(grid[0], grid[-1], grid.size))
     ):
+        # SciPy chooses the expansion order from the interval length, which
+        # can be too short for the initial evolution to a distant start time.
+        if grid[0] != 0:
+            psi = expm_multiply(grid[0] * generator, psi)
         states = expm_multiply(
-            generator, psi, start=grid[0], stop=grid[-1], num=len(grid)
+            generator, psi, start=0.0, stop=grid[-1] - grid[0], num=len(grid)
         )
     else:
         states = np.stack([expm_multiply(t * generator, psi) for t in grid])

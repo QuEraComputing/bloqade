@@ -154,3 +154,15 @@ def test_trotter_converges_at_fixed_time():
             psi = simulate(plan.to_squin())
             errors.append(np.linalg.norm(psi - target * np.vdot(target, psi)))
         assert errors[0] / errors[1] == pytest.approx(2**order, rel=0.05)
+
+
+@pytest.mark.parametrize("start", [-5.0, 5.0])
+def test_short_uniform_grid_away_from_zero(start):
+    h = evolution.PauliSum([(1.0, "X")])
+    times = np.linspace(start, start + 0.01, 3)
+    run = evolution.exact(h, initial="0", times=times)
+    expected = np.column_stack((np.cos(times), -1j * np.sin(times)))
+    np.testing.assert_allclose(run.states, expected, atol=1e-12, rtol=0)
+    np.testing.assert_allclose(
+        run.expectation("Z"), np.cos(2 * times), atol=1e-12, rtol=0
+    )
