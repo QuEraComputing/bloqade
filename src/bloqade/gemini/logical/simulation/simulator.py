@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -12,6 +13,7 @@ from dataclasses import field, dataclass
 from kirin import ir
 from bloqade.lanes.transform import MoveToSquinLogical
 from bloqade.lanes.noise_model import generate_logical_noise_model
+from bloqade.lanes.dialects.steane713.extensions.stmts import StarRz
 
 from bloqade.simulation.backends import (
     PPVMSimulatorBackend,
@@ -186,6 +188,19 @@ class GeminiLogicalSimulator:
             physical_move_kernel,
             post_processing,
         ) = compile_task(logical_kernel)
+        if any(
+            isinstance(stmt, StarRz)
+            for stmt in logical_squin_kernel.callable_region.walk()
+        ):
+            warnings.warn(
+                "star_rz applies physical rotations that can take the state out of "
+                "the Steane code space. The simulator does not insert recovery or "
+                "postselect shots. Use the checks required by your protocol. "
+                "Terminal checks alone may miss errors between rotations.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         return GeminiLogicalSimulatorTask(
             logical_squin_kernel,
             self.noise_model,

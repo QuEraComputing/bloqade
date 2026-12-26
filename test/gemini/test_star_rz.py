@@ -1,4 +1,5 @@
 import math
+import warnings
 
 import pytest
 import bloqade.squin as squin
@@ -231,3 +232,32 @@ def test_star_rz_without_transversal_rewrite_remains_logical_move_statement():
     assert len(star_nodes) == 1
     assert star_nodes[0].qubit_indices == (4, 5, 6)
     assert star_nodes[0].location_addresses == (LocationAddress(0, 0, 0),)
+
+
+def test_star_rz_task_warns_once_for_scalar_and_broadcast():
+    @gemini.logical.kernel
+    def kernel():
+        reg = gemini.logical.qalloc(2)
+        gemini.logical.star_rz(0.1, reg[0])
+        gemini.logical.broadcast.star_rz(0.2, reg)
+        return gemini.logical.default_post_processing(reg)
+
+    sim = gemini.logical.GeminiLogicalSimulator()
+    with pytest.warns(UserWarning, match="star_rz.*code space") as caught:
+        sim.task(kernel)
+
+    messages = [str(w.message) for w in caught if "star_rz" in str(w.message)]
+    assert len(messages) == 1
+    assert "postselect" in messages[0]
+
+
+def test_logical_task_without_star_does_not_warn():
+    @gemini.logical.kernel
+    def kernel():
+        reg = gemini.logical.qalloc(1)
+        gemini.logical.h(reg[0])
+        return gemini.logical.default_post_processing(reg)
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*star_rz.*")
+        gemini.logical.GeminiLogicalSimulator().task(kernel)
