@@ -36,6 +36,12 @@ Squin is bloqade-circuits central dialect used to build circuits and run them on
     See how you can implement the fundamental Deutsch-Jozsa algorithm with a Squin kernel function.
 
 
+-   [Trotter circuits and exact evolution](../examples/squin/trotter/)
+
+    ---
+
+    Compare SQUIN circuits with exact four-spin dynamics and plot probabilities.
+
 -   [GHZ state preparation and noise](../examples/squin/ghz/)
 
     ---

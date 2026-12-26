@@ -39,6 +39,7 @@ nav:
     - Squin dialect examples:
       - Deutsch-Jozsa Algorithm: digital/examples/squin/deutsch_squin.py
       - GHZ state preparation with noise: digital/examples/squin/ghz.py
+      - Trotter circuits and exact evolution: digital/examples/squin/trotter.py
     - TSIM examples:
       - Magic state distillation: digital/examples/tsim/magic_state_distillation.py
     - Gemini Logical dialect examples:
