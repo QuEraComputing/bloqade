@@ -803,7 +803,7 @@ def test_postselect_on_fully_filled_returns_result_filtered_by_raw_slm_bits(
     monkeypatch.setattr(
         GeminiLogicalResult,
         "_slm_postprocessing_functions",
-        lambda _self: {
+        lambda _self, task_ids: {
             0: (mapper([0, 1]), post_processing),
             1: (mapper([2, 3]), post_processing),
         },
