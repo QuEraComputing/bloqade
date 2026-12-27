@@ -2,7 +2,8 @@ from dataclasses import field, dataclass
 from importlib.metadata import version
 
 from kirin import ir
-from kirin.validation import ValidationSuite
+from kirin.dialects import func
+from kirin.validation import ValidationPass, ValidationSuite
 from bloqade.core.device import Device
 from bloqade.core.device.task import (
     KernelBatchTask,
@@ -32,11 +33,35 @@ from bloqade.gemini.logical.validation.extensions.analysis import (
 _bloqade_version = version("bloqade-circuit")
 
 
+class _NoDynamicCallValidation(ValidationPass):
+    """Require flat logical programs at submission.
+
+    The extension check cannot follow a func.Call. Even a local alias of a
+    known kernel can survive as one, and the opaque-call check only guards
+    calls through parameters.
+    """
+
+    def name(self) -> str:
+        return "Gemini Logical Dynamic Call Validation"
+
+    def run(self, method: ir.Method) -> tuple[None, list[ir.ValidationError]]:
+        return None, [
+            ir.ValidationError(
+                stmt,
+                "dynamic calls are not supported on Gemini logical devices",
+                help="Call the kernel directly and inline it with `@logical.kernel`.",
+            )
+            for stmt in method.code.walk()
+            if isinstance(stmt, func.Call)
+        ]
+
+
 def _default_validation_suite() -> ValidationSuite:
     """Build an independent validation suite for Gemini logical submission."""
     return ValidationSuite(
         [
             SteaneLogicalValidation,
+            _NoDynamicCallValidation,
             SteaneTerminalMeasurementValidation,
             FlatKernelNoCloningValidation,
             ConstAddressValidation,

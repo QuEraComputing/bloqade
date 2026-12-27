@@ -11,10 +11,13 @@ simulation path.
 import math
 
 import pytest
+from kirin import ir
+from kirin.dialects import func, ilist
 from kirin.validation import ValidationSuite
+from kirin.passes.inline import InlinePass
 from bloqade.core.device.task_builder import TaskBuilder, TaskFinalizeError
 
-from bloqade import squin, types
+from bloqade import qubit, squin, types
 from bloqade.gemini import GeminiLogicalDevice, logical
 from bloqade.gemini.compile import run_squin_kernel_validation
 from bloqade.gemini.logical.validation.extensions import NoLogicalExtensionsValidation
@@ -165,8 +168,7 @@ def test_a_clean_call_graph_is_valid():
 def test_a_dynamic_call_does_not_crash_the_analysis():
     """`impls.Func` brings a `func.Call` impl that dispatches to `run_lattice`;
     without the override that is an `AttributeError`, not a clean result. The
-    callee is not descended into -- `NoStaticCallValidation`, in the same
-    suites, is what rejects an unresolved call."""
+    extension pass leaves dynamic calls to the device submission check."""
 
     # Built with `squin.kernel`: the Gemini decorator rejects a call through a
     # parameter outright (`NoOpaqueCallValidation`), so the shape only reaches
@@ -201,6 +203,33 @@ def test_the_device_suite_rejects_a_program_using_star_rz():
         for errors in result.errors.values()
         for error in errors
     )
+
+
+def test_the_device_suite_rejects_a_dynamic_call_to_star_rz():
+    # Skip the Gemini decorator and keep the local alias as a func.Call.
+    raw = ir.DialectGroup(logical.kernel)
+
+    @raw
+    def main():
+        q = qubit.new()
+        gate = logical.extensions.star_rz
+        gate(THETA, q)
+        logical.terminal_measure(ilist.IList([q]))
+
+    InlinePass(raw).fixpoint(main)
+    (call,) = [stmt for stmt in main.code.walk() if isinstance(stmt, func.Call)]
+    assert _validate(main).is_valid
+
+    suite = GeminiLogicalDevice().validation_suite
+    assert suite is not None
+    result = suite.validate(main)
+    assert not result.is_valid
+    (error,) = result.errors["Gemini Logical Dynamic Call Validation"]
+    assert error.node is call
+    assert "dynamic call" in error.args[0]
+
+    with pytest.raises(TaskFinalizeError, match="dynamic call"):
+        _dry_run(main)
 
 
 def test_the_device_suite_accepts_a_program_without_extensions():

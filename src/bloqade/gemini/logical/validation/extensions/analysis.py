@@ -109,10 +109,9 @@ class _NoLogicalExtensionsAnalysis(Forward[EmptyLattice]):
 
         Dynamic callees are deliberately not descended into, matching
         ``SteaneTerminalMeasurementValidation``: ``EmptyLattice`` carries no
-        information, so there is nothing to resolve the callee with. A Gemini
-        program cannot reach a device with an unresolved call still in it --
-        ``NoStaticCallValidation`` rejects one, and it runs in the same suites
-        this pass is added to -- so the gap is closed next door rather than here.
+        information, so there is nothing to resolve the callee with. The
+        default logical device suite separately rejects any remaining
+        ``func.Call`` at submission.
         """
         return self.lattice.bottom()
 
