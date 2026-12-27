@@ -7,6 +7,7 @@ import numpy as np
 from kirin import ir, types
 from kirin.passes import TypeInfer
 from numpy.typing import ArrayLike
+from bloqade.types import MeasurementResultType
 from kirin.dialects import py, func, ilist
 from kirin.validation import ValidationSuite
 from bloqade.rewrite.passes import AggressiveUnroll
@@ -108,7 +109,10 @@ def _emit_annotations(
             continue
         for column, parity in enumerate(matrix.T):
             bits = [bit(int(i)) for i in np.flatnonzero(parity)]
-            selected = _insert_before(ilist.New(bits), ret)
+            # Empty columns have no elements to infer the measurement type from.
+            selected = _insert_before(
+                ilist.New(bits, elem_type=MeasurementResultType), ret
+            )
             if is_detector:
                 coords = [
                     _insert_before(py.Constant(float(x)), ret).result
@@ -218,7 +222,8 @@ def append_measurements_and_annotations(
 
     Each binary matrix has one row per physical measurement (seven consecutive
     rows per measured Steane block). Each column defines one parity and may
-    span blocks. The kernel returns (detectors, observables) in column order.
+    span blocks. An all-zero column has parity False. The kernel returns
+    (detectors, observables) in column order.
     An existing terminal measurement determines row order. A new measurement
     uses allocation order.
     """
@@ -232,7 +237,8 @@ def append_measurements_and_annotations_physical(
 
     Each binary matrix has one row per entry in the flat terminal measurement.
     Each column selects the measurements for one parity across the full kernel.
-    The kernel returns (detectors, observables) in column order. When inserting
-    a measurement, measure all qubits in allocation order.
+    An all-zero column has parity False. The kernel returns (detectors,
+    observables) in column order. When inserting a measurement, measure all
+    qubits in allocation order.
     """
     return _annotated_kernel(kernel, m2dets, m2obs, logical=False)

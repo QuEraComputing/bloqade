@@ -434,6 +434,22 @@ def test_tsim_physical_detector_backend_returns_detector_result():
     assert result.detector_error_model is not None
 
 
+@pytest.mark.parametrize(
+    "backend", [PPVMSimulatorBackend(), TsimSimulatorBackend(run_detectors=True)]
+)
+def test_physical_empty_parity_columns(backend):
+    prepared = append_measurements_and_annotations_physical(
+        small_kernel_for_annotations,
+        m2dets=[[0, 1]],
+        m2obs=[[1, 0]],
+    )
+    simulator = PhysicalSimulator(backend=backend)
+    result = simulator.task(prepared).run(shots=3, with_noise=False)
+
+    np.testing.assert_array_equal(result.detectors, [[False, True]] * 3)
+    np.testing.assert_array_equal(result.observables, [[True, False]] * 3)
+
+
 def test_pyqrack_physical_returns_measurement_backed_result():
     prepared_kernel = append_measurements_and_annotations_physical(
         small_kernel_for_annotations,
