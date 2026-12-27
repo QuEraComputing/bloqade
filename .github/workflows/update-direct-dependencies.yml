@@ -32,6 +32,11 @@ jobs:
       - name: Refresh lockfile
         if: steps.bump.outputs.changed == 'true'
         run: uv lock
+      - name: Test the installed wheel with Gemini
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          uv build
+          bash .github/scripts/check_wheel.sh
       - name: Install and test proposed update
         if: steps.bump.outputs.changed == 'true'
         run: |

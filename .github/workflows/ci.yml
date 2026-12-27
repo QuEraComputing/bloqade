@@ -29,6 +29,11 @@ jobs:
           cache-dependency-glob: "uv.lock"
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
+      - name: Test the installed wheel with Gemini
+        if: matrix.python-version == '3.12'
+        run: |
+          uv build
+          bash .github/scripts/check_wheel.sh
       # `pyqrack-accel` is excluded: it installs pyqrack 2.x over the
       # pyqrack-cpu 1.x that bloqade-circuit's simulator targets, which breaks
       # every PyQrack-backed test (`unexpected keyword argument 'qubitCount'`).
