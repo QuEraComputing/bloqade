@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 from kirin.dialects import ilist
-from bloqade.core.device import TaskBuilder
+from bloqade.core.device import TaskBuilder, SQLiteStorage
 from bloqade.lanes.dialects.arch import loc
 
 from bloqade import squin
@@ -80,8 +81,6 @@ def test_physical_frame_mapper_distinguishes_load_from_readout(monkeypatch):
 
 
 def test_physical_prepared_submission_and_dry_run(tmp_path):
-    from bloqade.core.device.local_storage import SQLiteStorage
-
     device = physical.GeminiPhysicalDeviceEmulator(with_noise=False, seed=8)
     builder = TaskBuilder()
     builder.add_subtask(physical_reordered, 1)
@@ -96,3 +95,47 @@ def test_physical_prepared_submission_and_dry_run(tmp_path):
         assert type(result) is physical.GeminiPhysicalResult
         for shots, count in zip(result.measurements, (1, 2), strict=True):
             np.testing.assert_array_equal(shots, [[False, False, False, True]] * count)
+
+
+def test_reused_result_rechecks_saved_kernels_after_append(tmp_path):
+    @physical.kernel
+    def forward():
+        q = squin.qalloc(2)
+        squin.x(q[0])
+        return squin.broadcast.measure(q)[0]
+
+    @physical.kernel
+    def reverse():
+        q = squin.qalloc(2)
+        squin.x(q[0])
+        return squin.broadcast.measure(ilist.IList([q[1], q[0]]))[0]
+
+    device = physical.GeminiPhysicalDeviceEmulator(with_noise=False)
+
+    def submit(kernel):
+        builder = TaskBuilder()
+        builder.add_subtask(kernel, 1)
+        return device.run_async(builder, storage=storage).result()
+
+    with SQLiteStorage(str(tmp_path / "shots.sqlite")) as storage:
+        first = submit(forward)
+        view = physical.GeminiPhysicalResult(storage=storage)
+        assert view.return_values == [[True]]
+        functions = view.postprocessing_functions()
+
+        submit(forward)
+        assert view.return_values == [[True, True]]
+        assert view.postprocessing_functions() is functions
+
+        second = submit(reverse)
+        for result in (view, physical.GeminiPhysicalResult(storage=storage)):
+            with pytest.raises(
+                ValueError, match="different kernels for program_index=0"
+            ):
+                _ = result.measurements
+            with pytest.raises(
+                ValueError, match="different kernels for program_index=0"
+            ):
+                _ = result.return_values
+        assert first.measurements == [[[True, False]]]
+        assert second.measurements == [[[False, True]]]
