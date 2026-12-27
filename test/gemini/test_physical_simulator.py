@@ -1,6 +1,7 @@
 import inspect
 import importlib.util
 from typing import TYPE_CHECKING, Any
+from itertools import product
 from dataclasses import is_dataclass
 from unittest.mock import MagicMock
 from concurrent.futures import Future
@@ -516,13 +517,14 @@ def test_physical_annotation_returns_parities_for_whole_circuit():
         m2dets=[[1, 1], [0, 1], [0, 0], [1, 0]],
         m2obs=[[0], [0], [1], [1]],
     )
-    raw_shots = [[True, False, False, True]]
     post_processing = build_post_processing(prepared)
-    dets, obs = next(iter(post_processing.emit_return(raw_shots)))
-    assert list(dets) == [False, True]
-    assert list(obs) == [True]
-    assert list(post_processing.emit_detectors(raw_shots)) == [list(dets)]
-    assert list(post_processing.emit_observables(raw_shots)) == [list(obs)]
+    for a, b, c, d in product((False, True), repeat=4):
+        raw_shots = [[a, b, c, d]]
+        dets, obs = next(iter(post_processing.emit_return(raw_shots)))
+        assert list(dets) == [a ^ d, a ^ b]
+        assert list(obs) == [c ^ d]
+        assert list(post_processing.emit_detectors(raw_shots)) == [list(dets)]
+        assert list(post_processing.emit_observables(raw_shots)) == [list(obs)]
 
 
 def test_physical_simulator_reexports_annotation_helper():
