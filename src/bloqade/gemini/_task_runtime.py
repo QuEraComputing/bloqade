@@ -221,6 +221,7 @@ class _SimulatorTaskBase(Generic[RetType]):
     physical_arch_spec: ArchSpec
     physical_move_kernel: ir.Method[[], RetType]
     _post_processing: atom.PostProcessing[RetType]
+    _thread_pool_executor = ThreadPoolExecutor()
 
     @property
     def _backend(self) -> AbstractSimulatorBackend:
@@ -233,10 +234,6 @@ class _SimulatorTaskBase(Generic[RetType]):
     @property
     def _noiseless_physical_kernel(self) -> ir.Method[[], RetType]:
         return cast(Any, self).noiseless_physical_squin_kernel
-
-    @cached_property
-    def _thread_pool_executor(self) -> ThreadPoolExecutor:
-        return ThreadPoolExecutor()
 
     @cached_property
     def tsim_circuit(self) -> tsim_backend.Circuit:
@@ -515,6 +512,9 @@ class _SimulatorTaskBase(Generic[RetType]):
         with_noise: bool = True,
     ) -> Future[SimulatorResult[RetType]]:
         """Run the kernel asynchronously and get simulation results.
+
+        Logical and physical simulator tasks share one thread pool. Workers
+        start on demand and can be reused across experiments.
 
         Args:
             shots (int): Number of shots to run. Defaults to 1.

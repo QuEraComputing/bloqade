@@ -668,6 +668,20 @@ def test_run_fails_on_dem_before_sampling():
     task._backend.sample.assert_not_called()
 
 
+def test_async_tasks_share_workers_across_failures_and_retries():
+    first, second = _mock_task(), _mock_task()
+    sample = BackendSample(measurements=np.array([[True]]))
+    first._backend.sample.side_effect = [RuntimeError("sampling failed"), sample]
+    second._backend.sample.return_value = sample
+
+    with pytest.raises(RuntimeError, match="sampling failed"):
+        first.run_async().result(timeout=5)
+
+    assert second.run_async().result(timeout=5).measurements == [[True]]
+    assert first.run_async().result(timeout=5).measurements == [[True]]
+    assert first._thread_pool_executor is second._thread_pool_executor
+
+
 def test_task_run_async_submits_run_without_runtime_configuration():
     task = _mock_task()
     executor = MagicMock()
