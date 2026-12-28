@@ -52,4 +52,6 @@ jobs:
           GOOGLE_ANALYTICS_KEY: ${{ secrets.GOOGLE_ANALYTICS_KEY }}
         run: |
           git fetch origin gh-pages --depth=1
-          uv run mike deploy -p dev
+          uv run --group doc --group examples \
+            --extra atom-vis --extra sim --extra decoding --extra circ-opt \
+            mike deploy -p dev
