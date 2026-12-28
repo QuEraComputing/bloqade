@@ -58,7 +58,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
           git fetch origin gh-pages --depth=1
-          uv run mike deploy --update-alias --push ${TAG_VERSION} latest
+          uv run --group doc --group examples \
+            --extra atom-vis --extra sim --extra decoding --extra circ-opt \
+            mike deploy --update-alias --push ${TAG_VERSION} latest
       # Keep the live site small: retain only `dev` plus the newest N release
       # versions. Older versions stay rebuildable from their release tags and
       # are captured in the `docs-archive-*` release asset.
