@@ -21,10 +21,7 @@ jobs:
           version: "0.5.1"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
-      - name: Install Documentation dependencies
-        run: uv sync --group doc
 
-        # get latest dependencies from git directly
       - name: clone the latest bloqade-circuit
         id: clone_bloqade_circuit
         uses: actions/checkout@v7
@@ -46,8 +43,13 @@ jobs:
           repository: QuEraComputing/bloqade-analog
           path: 'submodules/bloqade-analog'
 
-      - name: add local repos as dependencies
-        run: uv add submodules/bloqade-circuit submodules/bloqade-lanes submodules/bloqade-analog
+      - name: Resolve the development checkouts
+        run: |
+          # Lanes targets a released Circuit series. Only this main-branch
+          # integration build uses Circuit main instead, keeping each extra.
+          sed -E -i 's/"(bloqade-circuit(\[[^]]+\])?)~=[0-9.]+"/"\1"/g' \
+            submodules/bloqade-lanes/pyproject.toml
+          uv add --no-sync submodules/bloqade-circuit submodules/bloqade-lanes submodules/bloqade-analog
 
       - name: Set up build cache
         uses: actions/cache@v6
@@ -60,5 +62,7 @@ jobs:
       - name: Build documentation
         env:
           EXECUTE_NOTEBOOKS: "true"
-        run: |
-          uv run mkdocs build
+        run: >-
+          uv run --locked --group doc --group examples
+          --extra atom-vis --extra sim --extra decoding --extra circ-opt
+          mkdocs build

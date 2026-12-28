@@ -145,7 +145,8 @@ kernel = load_circuit(
 circuit2: cirq.Circuit = emit_circuit(kernel, ignore_returns=True)
 print(circuit2)
 # %% [markdown]
-# The circuit loading also works with classical feed forward, though it is generally more difficult to extract a cirq circuit from a generic feedforward cirq kernel. For example, the T teleportation gadget can be written and loaded as
+# Bloqade can also import and export Cirq circuits with classical feedforward.
+# Here the measurement of the first qubit controls two gates on the second.
 
 # %%
 reg = cirq.LineQubit.range(2)
@@ -161,32 +162,27 @@ kernel = load_circuit(
 )
 # kernel.print()
 # %% [markdown]
-# Due to the difficulty of representing mid-circuit control flow in cirq, attempting to lower these kernels back to cirq will result in an error.
+# To emit the same controls from SQUIN, compare a single measurement with 1.
+# Give each controlled gate its own branch and reuse the measurement result.
 
 
 # %%
 @squin.kernel
-def t_teleport_noargs() -> None:
-    """
-    A simple T teleportation circuit that requires mid circuit control flow.
-    """
-    ancilla = squin.qalloc(1)[0]
-    target = squin.qalloc(1)[0]
-    squin.t(ancilla)
-    squin.cx(target, ancilla)
-    if squin.measure(target):
-        squin.s(ancilla)
-        squin.x(ancilla)
+def feedforward() -> None:
+    reg = squin.qalloc(2)
+    squin.t(reg[0])
+    squin.cx(reg[1], reg[0])
+    bit = squin.measure(reg[0])
+    if bit == 1:
+        squin.s(reg[1])
+    if bit == 1:
+        squin.x(reg[1])
 
 
-try:
-    print(emit_circuit(t_teleport_noargs))
-    raise (RuntimeError("Oops this should have errored."))
-except Exception as e:
-    print("ERROR:", e)
+print(emit_circuit(feedforward))
 
 
-# Though measurement without feedforward is possible
+# A measurement can also be the kernel's return value.
 @squin.kernel
 def coinflip() -> MeasurementResult:
     qubit = squin.qalloc(1)[0]
@@ -208,7 +204,11 @@ print(circuit)
 # 4. **The QuantumState object** - The final quantum state of the emulator object. While this is a nonphysical quantity, the QuantumState is useful for debugging and analysis. This can be extracted from either the `emulator.quantum_state` method (for a single run after the `run()` method), or with `task.batch_state` (for a stochastic average over many samples). The quantum state is efficiently represented as an eigensystem of a reduced density matrix.
 
 # %%
-from bloqade.pyqrack import StackMemorySimulator, DynamicMemorySimulator
+from bloqade.pyqrack import (
+    StackMemorySimulator,
+    DynamicMemorySimulator,
+    MeasurementResultValue,
+)
 
 # StackMemorySimulator - static number of qubits
 # DynamicMemorySimulator - dynamic number of qubits, but slower. Use if you don't know how many qubits you need in advance.
@@ -487,7 +487,8 @@ def ghz_constant_depth(n_qubits: int):
         for i in range(n_qubits - 1):
             squin.cx(qreg[i + 1], ancilla[i])
 
-        parity: int = 0
+        # XOR combines measurement outcomes and preserves any loss.
+        parity = MeasurementResultValue.Zero
         bits = squin.broadcast.measure(ancilla)
         for i in range(n_qubits - 1):
             parity = parity ^ bits[i]

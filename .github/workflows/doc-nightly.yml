@@ -38,5 +38,7 @@ jobs:
       - name: Build documentation
         env:
           EXECUTE_NOTEBOOKS: "true"
-        run: |
-          uv run mkdocs build
+        run: >-
+          uv run --group doc --group examples
+          --extra atom-vis --extra sim --extra decoding --extra circ-opt
+          mkdocs build
