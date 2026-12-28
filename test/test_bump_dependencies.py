@@ -3,6 +3,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/bump_dependencies.py"
 SPEC = importlib.util.spec_from_file_location("bump_dependencies", SCRIPT)
 assert SPEC and SPEC.loader
@@ -60,11 +62,44 @@ def test_no_change_is_idempotent():
     assert not minor
 
 
-def test_unsupported_constraint_fails_loudly():
-    original = project("bloqade-analog>=0.16.3")
-    try:
-        updater.update_text(original, lambda _: {})
-    except ValueError as error:
-        assert "Unsupported direct dependency constraint" in str(error)
-    else:
-        raise AssertionError("Unsupported requirements must not be silently skipped")
+def test_minimums_report_new_releases_without_changing_the_floor(capsys):
+    original = project(
+        "bloqade-lanes>=0.14.0",
+        "typing-extensions>=4.12",
+        "bloqade-circuit[stim]~=0.16.1",
+    )
+    available = {
+        "bloqade-lanes": releases("0.14.1", "1.0.0"),
+        "typing-extensions": releases("4.12.0", "4.16.0"),
+        "bloqade-circuit": releases("0.16.2"),
+    }
+    updated, changes, minor = updater.update_text(original, available.__getitem__)
+    assert capsys.readouterr().out.splitlines() == [
+        "bloqade-lanes>=0.14.0 already allows 0.14.1",
+        "typing-extensions>=4.12 already allows 4.16.0",
+    ]
+    assert updated == original.replace("~=0.16.1", "~=0.16.2")
+    assert changes == [("bloqade-circuit", "0.16.1", "0.16.2")]
+    assert not minor
+
+
+def test_short_minimum_compares_as_patch_zero(capsys):
+    original = project("typing-extensions>=4.12")
+    updated, changes, minor = updater.update_text(
+        original, lambda _: releases("4.12.0", "4.13.0a1", "5.0.0")
+    )
+    assert capsys.readouterr().out == ""
+    assert (updated, changes, minor) == (original, [], False)
+
+
+def test_project_dependencies_are_supported():
+    original = (SCRIPT.parents[2] / "pyproject.toml").read_text()
+    assert updater.update_text(original, lambda _: {}) == (original, [], False)
+
+
+@pytest.mark.parametrize(
+    "constraint", [">=0.16.3,<0.17", ">=0.16.", "~=0.16", "==0.16.3"]
+)
+def test_unsupported_constraint_fails_loudly(constraint):
+    with pytest.raises(ValueError, match="Unsupported direct dependency constraint"):
+        updater.update_text(project(f"bloqade-analog{constraint}"), lambda _: {})

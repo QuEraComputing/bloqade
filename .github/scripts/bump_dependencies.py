@@ -1,7 +1,8 @@
 """Bump the minimum compatible versions of direct PyPI dependencies.
 
-Only three-component stable releases are considered. Major releases and direct
-Git dependencies are intentionally left for manual review.
+Update compatible-release pins (~=) and report newer releases already allowed
+by open minimums (>=). Only stable three-component releases in the same major
+series are considered. Git dependencies are left for manual review.
 """
 
 from __future__ import annotations
@@ -15,9 +16,9 @@ from urllib.request import Request, urlopen
 
 import tomllib
 
-PIN = re.compile(
-    r"^(?P<name>[A-Za-z0-9_.-]+)(?:\[[^]]+\])?~=(?P<version>\d+\.\d+\.\d+)$"
-)
+PACKAGE = r"(?P<name>[A-Za-z0-9_.-]+)(?:\[[^]]+\])?"
+PIN = re.compile(PACKAGE + r"~=(?P<version>\d+\.\d+\.\d+)")
+MINIMUM = re.compile(PACKAGE + r">=(?P<version>\d+\.\d+(?:\.\d+)?)")
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 PROJECT_VERSION = re.compile(
     r'(?m)^(version\s*=\s*")(?P<version>\d+\.\d+\.\d+[^"\n]*)(")$'
@@ -65,17 +66,23 @@ def update_text(
         if " @ git+" in requirement:
             print(f"Skipping Git-source dependency: {requirement}")
             continue
-        match = PIN.fullmatch(requirement)
+        minimum = MINIMUM.fullmatch(requirement)
+        match = minimum or PIN.fullmatch(requirement)
         if not match:
             raise ValueError(f"Unsupported direct dependency constraint: {requirement}")
         name, current_str = match.group("name", "version")
-        current = version_tuple(current_str)
+        current = version_tuple(
+            current_str + ".0" if current_str.count(".") == 1 else current_str
+        )
         assert current is not None
         latest = latest_compatible_release(release_fetcher(name), current)
         if latest is None:
             continue
 
         new_str = ".".join(map(str, latest))
+        if minimum:
+            print(f"{requirement} already allows {new_str}")
+            continue
         replacement = requirement[: match.start("version")] + new_str
         old_toml, new_toml = json.dumps(requirement), json.dumps(replacement)
         if text.count(old_toml) != 1:
@@ -116,9 +123,9 @@ def main() -> None:
     if minor_bump:
         print("At least one minor dependency release; bumped Bloqade minor version")
     if not changes:
-        print("No new compatible PyPI patch or minor releases")
+        print("No compatible-release pins need updating")
 
-    if args.pr_body:
+    if args.pr_body and changes:
         lines = [
             "## Automated direct-dependency updates",
             "",
