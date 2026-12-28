@@ -39,7 +39,7 @@ jobs:
 
       - name: Resolve and validate release targets
         id: targets
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         env:
           SOURCE_PR: ${{ github.event.pull_request.number || inputs.pull_number }}
         with:
@@ -49,7 +49,7 @@ jobs:
 
       - name: Explain token limitations
         if: steps.targets.outputs.targets != ''
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         env:
           HAS_BACKPORT_TOKEN: ${{ secrets.BACKPORT_TOKEN != '' }}
         with:
@@ -77,6 +77,6 @@ jobs:
 
       - name: Fail if any target could not be backported
         if: steps.backport.outputs.was_successful == 'false'
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: core.setFailed('Some backports failed. See the summary comment on the source PR for recovery instructions.');
