@@ -19,7 +19,7 @@ jobs:
       # and no PR-provided code runs — the title/body are read only as strings
       # for regex matching, never interpolated into a shell.
       - name: Label from Conventional Commit title
-        uses: actions/github-script@v9
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const pr = context.payload.pull_request;
