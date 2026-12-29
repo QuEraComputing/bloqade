@@ -71,7 +71,7 @@ def verify_logical_kernels(microarch):
 
 @pytest.mark.parametrize(
     "microarch",
-    [qec.Steane7(), qec.Shor9(), qec.FourQubit()],
+    [qec.Steane7(), qec.Shor9(), qec.FourQubit(), qec.FiveQubit()],
     ids=lambda code: type(code).__name__,
 )
 def test_microarchitecture(microarch):
