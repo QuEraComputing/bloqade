@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -513,8 +514,10 @@ class _SimulatorTaskBase(Generic[RetType]):
     ) -> Future[SimulatorResult[RetType]]:
         """Run the kernel asynchronously and get simulation results.
 
-        Logical and physical simulator tasks share one thread pool. Workers
-        start on demand and can be reused across experiments.
+        Logical and physical simulator tasks share one thread pool per process.
+        Workers start on demand and can be reused across experiments.
+        Prefer the spawn start method when using multiprocessing. A fresh
+        pool after fork does not make native simulator state safe to reuse.
 
         Args:
             shots (int): Number of shots to run. Defaults to 1.
@@ -528,3 +531,12 @@ class _SimulatorTaskBase(Generic[RetType]):
             Future[SimulatorResult[RetType]],
             self._thread_pool_executor.submit(self.run, shots, with_noise),
         )
+
+
+def _reset_simulator_pool() -> None:
+    # A fork inherits the queue and idle count, but none of its worker threads.
+    _SimulatorTaskBase._thread_pool_executor = ThreadPoolExecutor()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_simulator_pool)
