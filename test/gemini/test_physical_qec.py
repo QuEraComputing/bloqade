@@ -114,7 +114,7 @@ def test_duplicate_readout():
         q = squin.qalloc(1)
         return squin.broadcast.measure(q + q)
 
-    with pytest.raises(ValueError, match="distinct qubits"):
+    with pytest.raises(ValidationErrorGroup, match="more than once"):
         qec.LowerToPhysical(qec.Steane7()).emit(circuit)
 
 
