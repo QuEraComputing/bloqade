@@ -17,6 +17,15 @@ specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
 transversal H and CZ and defines controlled X with
 `cx = cx_from_cz_h(cz, h)` from `qec.helpers`.
+The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each
+qubit in three triples, with transversal CX and a logical Z readout from
+the parity of the three row leaders.
+
+Add a code to the parameter list in the
+[shared verification test](../../test/gemini/test_microarchitectures.py) to compare
+its noiseless logical readout with direct simulation. The check always tests
+logical zero and runs the other kernels when the code has the required gates
+and blocks. Add further checks as functions taking a microarchitecture.
 
 The default readout returns detector parities and one logical Z observable
 per block. A custom readout takes the physical registers in measurement order.
