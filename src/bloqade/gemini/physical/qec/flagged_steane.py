@@ -6,7 +6,7 @@ from bloqade.types import Register, MeasurementResult
 from kirin.dialects import ilist
 
 from bloqade.gemini import physical
-from bloqade.gemini.logical.stdlib import set_detector
+from bloqade.gemini.steane_defaults import set_detector
 
 from .steane import Steane7
 

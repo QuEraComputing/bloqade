@@ -5,6 +5,7 @@ from bloqade.gemini import (
     common as common,
     arrange as arrange,
     logical as logical,
+    logical2 as logical2,
     physical as physical,
 )
 from bloqade.simulation import (
@@ -58,6 +59,7 @@ __all__ = [
     "arrange",
     "common",
     "logical",
+    "logical2",
     "move_to",
     "new_at",
     "physical",
