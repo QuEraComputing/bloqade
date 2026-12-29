@@ -39,8 +39,22 @@ def _prepare_cat(cat: Register):
     physical.cx(cat[0], cat[3])
 
 
+@physical.kernel(verify=False)
+def _s_without_ancillas(data: Register):
+    """Apply S to the logical Z parity on data atoms 0, 1 and 5."""
+    physical.cx(data[5], data[1])
+    physical.cx(data[1], data[0])
+    physical.s(data[0])
+    physical.cx(data[1], data[0])
+    physical.cx(data[5], data[1])
+
+
 class FlaggedSteane7(Steane7):
     """Steane7 with a nontransversal flag-protected S on one block.
+
+    Set `use_ancillas=False` to keep the nontransversal S but omit its
+    flags, syndrome extraction and gate detectors. The three data checks
+    remain. Only the default circuit has the fault protection described below.
 
     The circuit in Fig. 14 of https://arxiv.org/abs/2603.24573 measures
     how S conjugates logical X using two verified cats. Two verified Steane
@@ -62,6 +76,10 @@ class FlaggedSteane7(Steane7):
     The closing measurement supplies Steane checks in the readout basis.
     """
 
+    def __init__(self, *, use_ancillas: bool = True):
+        if not use_ancillas:
+            self.s = _s_without_ancillas
+
     @physical.kernel(verify=False)
     def s(data: Register) -> Register:
         anc = physical.qalloc(26)
@@ -77,11 +95,7 @@ class FlaggedSteane7(Steane7):
         physical.broadcast.cx(b[:3], x_support)
 
         _extract_z(data, anc[:8])
-        physical.cx(data[5], data[1])
-        physical.cx(data[1], data[0])
-        physical.s(data[0])
-        physical.cx(data[1], data[0])
-        physical.cx(data[5], data[1])
+        _s_without_ancillas(data)
         _extract_z(data, anc[8:16])
 
         # Close each controlled-X check with S X S† = Y = i X Z.

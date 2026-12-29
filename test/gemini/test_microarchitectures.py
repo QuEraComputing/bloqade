@@ -75,8 +75,13 @@ def verify_logical_kernels(microarch):
         qec.Steane7(),
         qec.Shor9(),
         qec.FourQubit(),
+        pytest.param(qec.FourQubit(use_ancillas=False), id="FourQubit-no-ancillas"),
         qec.FiveQubit(),
+        pytest.param(qec.FiveQubit(use_ancillas=False), id="FiveQubit-no-ancillas"),
         qec.FlaggedSteane7(),
+        pytest.param(
+            qec.FlaggedSteane7(use_ancillas=False), id="FlaggedSteane7-no-ancillas"
+        ),
     ],
     ids=lambda code: type(code).__name__,
 )
