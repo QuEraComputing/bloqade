@@ -12,6 +12,10 @@ logical zero. Gates act on one or two such registers. For example, `q[0]`
 is the first atom in the block's row even when different rows use different
 sites. The physical compiler routes the atoms for later gates.
 
+A gate can allocate ancillas with `physical.qalloc` and return the register.
+The compiler chooses their sites. The lowerer keeps each invocation's
+register separate until terminal measurement.
+
 The [Microarchitecture docstring](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
 specifies the arguments and results of each kernel.
 The [Steane7 subclass](../../src/bloqade/gemini/physical/qec/steane.py) implements
@@ -20,6 +24,8 @@ transversal H and CZ and defines controlled X with
 The [Shor9 subclass](../../src/bloqade/gemini/physical/qec/shor.py) encodes each
 qubit in three triples, with transversal CX and a logical Z readout from
 the parity of the three row leaders.
+The [FourQubit subclass](../../src/bloqade/gemini/physical/qec/four_qubit.py)
+uses a fresh flag for each logical S and provides a logical Y readout.
 
 Add a code to the parameter list in the
 [shared verification test](../../test/gemini/test_microarchitectures.py) to compare
@@ -27,9 +33,49 @@ its noiseless logical readout with direct simulation. The check always tests
 logical zero and runs the other kernels when the code has the required gates
 and blocks. Add further checks as functions taking a microarchitecture.
 
-The default readout returns detector parities and one logical Z observable
-per block. A custom readout takes the physical registers in measurement order.
-Use `qec.terminal_measure` to collect their bits in one measurement.
+## Terminal readout
+
+The physical interface measures all data and ancillas in one terminal
+broadcast. Choose the `readout=` argument of `LowerToPhysical.emit` according
+to the experiment.
+
+| Experiment | Argument to `emit` |
+|---|---|
+| Logical Z with the code's standard checks | Omit `readout` |
+| Alternative data measurement with automatic gate detectors | `readout=qec.Readout(...)` |
+| Joint observables, custom decoding or checks across invocations | `readout=custom_kernel` |
+| Raw physical measurements grouped by logical block | `readout=qec.terminal_measure` |
+
+The default readout and `qec.Readout` separate two responsibilities.
+
+- The data readout defines the basis, data checks and logical observable of each block.
+- Each gate defines how to interpret its own ancillas through a companion
+  kernel such as `s_detectors` or `cx_detectors`.
+
+The lowerer matches each invocation to its detector kernel. The data
+readout can therefore work with any sequence of supported gates. A custom
+physical readout kernel takes responsibility for all measurement and
+post-processing, including ancilla detectors.
+
+### Alternative logical measurement bases
+
+A code may expose reusable readouts with names such as `read_x` and
+`read_y`. These attributes are optional. Pass them explicitly to `emit`.
+For example, the four-qubit code provides a logical Y readout.
+
+```python
+from bloqade.gemini.physical import qec
+
+code = qec.FourQubit()
+lower = qec.LowerToPhysical(code)
+
+measure_z = lower.emit(circuit)
+measure_y = lower.emit(circuit, readout=code.read_y)
+raw = lower.emit(circuit, readout=qec.terminal_measure)
+```
+
+See the [`Microarchitecture` and `Readout` docstrings](../../src/bloqade/gemini/physical/qec/microarchitecture.py)
+for the kernel contracts and measurement order.
 
 The [Bell coincidence example](../../docs/digital/examples/gemini_physical/steane_bell_pair.py) compares the
 [Gemini logical interface](gemini-logical.md), a hand-written physical

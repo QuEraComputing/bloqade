@@ -22,9 +22,11 @@ from bloqade.analysis.validation.simple_nocloning import FlatKernelNoCloningVali
 
 from bloqade.gemini import new_at, physical
 
-from .microarchitecture import Microarchitecture
+from .microarchitecture import Readout, Microarchitecture, terminal_measure
 
 _Locations = ilist.IList[LocationAddress, Any]
+# Each block owns the ancillas returned by its gates, in invocation order.
+_Records = dict[ir.SSAValue, list[tuple[str, ir.SSAValue]]]
 
 
 def _register(value: ir.SSAValue) -> tuple[ir.SSAValue, ...]:
@@ -89,6 +91,7 @@ class _RewriteLogicalGate(RewriteRule):
     """Invoke the code's gadget for each set of broadcast operands."""
 
     code: Microarchitecture
+    records: _Records
 
     def rewrite_Statement(self, node: ir.Statement) -> RewriteResult:
         if not isinstance(
@@ -102,7 +105,10 @@ class _RewriteLogicalGate(RewriteRule):
         if gadget is None:
             raise ValueError(f"{type(self.code).__name__} does not implement {name}")
         for operands in zip(*map(_register, node.args), strict=True):
-            func.Invoke(operands, callee=gadget).insert_before(node)
+            call = func.Invoke(operands, callee=gadget)
+            call.insert_before(node)
+            if gadget.return_type.is_subseteq(types.hint2type(Register)):
+                self.records.setdefault(operands[0], []).append((name, call.result))
         node.delete()
         return RewriteResult(has_done_something=True)
 
@@ -111,7 +117,9 @@ class _RewriteLogicalGate(RewriteRule):
 class _RewriteTerminalMeasure(RewriteRule):
     """Replace the returned measurement with the code's readout."""
 
-    readout: ir.Method
+    code: Microarchitecture
+    readout: Readout | ir.Method
+    records: _Records
 
     def rewrite_Statement(self, node: ir.Statement) -> RewriteResult:
         if isinstance(node, func.Function):
@@ -123,10 +131,62 @@ class _RewriteTerminalMeasure(RewriteRule):
         ret = node.next_stmt
         if not isinstance(ret, func.Return) or ret.value is not node.result:
             return RewriteResult()
-        if not _register(node.qubits):
+        ordered = _register(node.qubits)
+        if not ordered:
             raise ValueError("Measure at least one logical qubit")
-        node.replace_by(func.Invoke((node.qubits,), callee=self.readout))
+        if isinstance(self.readout, Readout):
+            self._automatic(node, ordered, self.readout)
+        else:
+            # Custom kernels receive one register per block, data first.
+            rows = []
+            for block in ordered:
+                row = block
+                for _, ancillas in self.records.get(block, ()):
+                    joined = py.Add(row, ancillas)
+                    joined.insert_before(node)
+                    row = joined.result
+                rows.append(row)
+            blocks = ilist.New(rows)
+            blocks.insert_before(node)
+            node.replace_by(func.Invoke((blocks.result,), callee=self.readout))
         return RewriteResult(has_done_something=True)
+
+    def _automatic(
+        self, node: qubit.Measure, ordered: tuple[ir.SSAValue, ...], readout: Readout
+    ) -> None:
+        """Measure once, keeping a row for each data block and gate invocation."""
+
+        def emit(stmt: ir.Statement) -> ir.SSAValue:
+            stmt.insert_before(node)
+            return stmt.results[0]
+
+        groups = []
+        for block in ordered:
+            if readout.prepare is not None:
+                emit(func.Invoke((block,), callee=readout.prepare))
+            groups.append((block, readout.detectors, readout.observable))
+            for name, ancillas in self.records.get(block, ()):
+                gate_detectors = getattr(self.code, f"{name}_detectors", None)
+                if gate_detectors is None:
+                    raise ValueError(
+                        f"{type(self.code).__name__}.{name} returns ancillas "
+                        f"but has no {name}_detectors kernel"
+                    )
+                groups.append((ancillas, gate_detectors, None))
+
+        registers = emit(ilist.New([reg for reg, _, _ in groups]))
+        bits = emit(func.Invoke((registers,), callee=terminal_measure))
+        dets = emit(ilist.New([]))
+        obs = []
+        for i, (_, detectors, observable) in enumerate(groups):
+            row = emit(py.GetItem(bits, emit(py.Constant(i))))
+            if detectors is not None:
+                checks = emit(func.Invoke((row,), callee=detectors))
+                dets = emit(py.Add(dets, checks))
+            if observable is not None:
+                obs.append(emit(func.Invoke((row,), callee=observable)))
+        observables = emit(ilist.New(obs))
+        node.replace_by(py.tuple.New((dets, observables)))
 
 
 class _RejectUnsupportedOperation(RewriteRule):
@@ -146,18 +206,23 @@ class LowerToPhysical:
 
     code: Microarchitecture
 
-    def emit(self, kernel: ir.Method, *, readout: ir.Method | None = None) -> ir.Method:
+    def emit(
+        self, kernel: ir.Method, *, readout: Readout | ir.Method | None = None
+    ) -> ir.Method:
         """Return a new, inlined Gemini physical kernel.
 
         The source is a parameterless, straight-line SQuIN circuit ending in
         `return squin.broadcast.measure(register)` over all allocated qubits.
         Scalar and broadcast gates with one or two qubit operands and no
         angles use the code's gate kernels.
-        The default result is the code's (detectors, observables). Pass
-        `readout=qec.terminal_measure` for raw bits grouped by logical qubit.
-        A custom `readout(blocks)` takes an ordered IList of physical qubit
-        registers and returns the desired measured values or parities.
-        All readout modes follow the source measurement order.
+        The default and `Readout` modes return (detectors, observables) in
+        source measurement order. Each block's data checks precede its gate
+        checks in invocation order, including each scalar call in a broadcast.
+
+        A custom kernel `readout(blocks)` takes over measurement and detector
+        generation. Each register contains data followed by the ancillas of
+        calls on that first operand, in call order. Pass `qec.terminal_measure`
+        for raw bits in this order.
         """
         layout = _location_rows(self.code)
         mt = kernel.similar()
@@ -178,11 +243,14 @@ class LowerToPhysical:
             raise ValueError(f"Code layout has room for {len(layout)} blocks")
 
         mt.dialects = physical.kernel
+        records: _Records = {}
         rewrite.Walk(
             rewrite.Chain(
                 _RewriteLogicalQubit(frame.entries, layout, self.code.initialize),
-                _RewriteLogicalGate(self.code),
-                _RewriteTerminalMeasure(readout or self.code.default_post_processing),
+                _RewriteLogicalGate(self.code, records),
+                _RewriteTerminalMeasure(
+                    self.code, readout or self.code.default_post_processing, records
+                ),
                 _RejectUnsupportedOperation(),
             )
         ).rewrite(mt.code)

@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from typing import Any, ClassVar
-from functools import cached_property
+from dataclasses import dataclass
 from collections.abc import Sequence
 
 from kirin import ir
@@ -17,42 +17,142 @@ from bloqade.gemini import physical
 def terminal_measure(blocks: ilist.IList[Register, Any]):
     """Measure all blocks together and return one list of bits per block.
 
-    Supply every allocated block once, in the desired readout order. Each
-    block has the same positive width.
+    Supply every allocated block once, in the desired readout order. A block
+    can include a different number of ancillas after its data.
     """
     qubits = blocks[0]
     for i in range(1, len(blocks)):
         qubits = qubits + blocks[i]
     bits = physical.broadcast.measure(qubits)
-    width = len(blocks[0])
+    end = len(blocks[0])
+    rows = ilist.IList([bits[:end]])
+    for i in range(1, len(blocks)):
+        start = end
+        end = start + len(blocks[i])
+        rows = rows + [bits[start:end]]
+    return rows
 
-    def block_bits(i: int):
-        return bits[i * width : (i + 1) * width]
 
-    return ilist.map(block_bits, ilist.range(len(blocks)))
+@dataclass(frozen=True, kw_only=True)
+class Readout:
+    """Customize data measurement while retaining gate detectors.
+
+    Pass an instance as `readout=` to `LowerToPhysical.emit`. The lowerer
+    applies `prepare` to each data register, measures all data and ancillas
+    together, and passes each block's data bits to `detectors` and
+    `observable`. Each gate's detector kernel receives the ancilla bits
+    from one invocation of that gate.
+
+    Attributes:
+        observable: Physical kernel returning one logical observable from
+            a block's data measurements.
+        detectors: Physical kernel returning data detector parities. Omit
+            to skip data checks. To retain the code's usual checks, pass
+            `detectors=code.detectors` explicitly.
+        prepare: Physical kernel acting on one data register immediately
+            before measurement. Omit to measure the data in the Z basis.
+
+    For example, Steane7 supports transversal logical H. To measure logical
+    X, apply H before using the usual Z checks and observable.
+
+    ```python
+    from bloqade.gemini.physical import qec
+
+    code = qec.Steane7()
+    read_x = qec.Readout(
+        prepare=code.h,
+        detectors=code.detectors,
+        observable=code.observable,
+    )
+    kernel = qec.LowerToPhysical(code).emit(circuit, readout=read_x)
+    ```
+
+    For joint measurements across blocks or checks spanning multiple gate
+    invocations, pass a custom physical kernel as `readout=`.
+    """
+
+    observable: ir.Method
+    detectors: ir.Method | None = None
+    prepare: ir.Method | None = None
 
 
 class Microarchitecture(ABC):
-    """Define a single-logical-qubit code with physical Gemini kernels.
+    """Define a single-logical-qubit code for the Gemini physical interface.
 
-    Declare ``locations[block][i]`` as the initial Gemini ``LocationAddress``
-    of atom ``i`` in logical block ``block``. Each row has the same positive
-    width. All sites are distinct. Logical allocations consume rows in order.
+    Data layout
+    -----------
 
-    Implement the following operations as physical kernels, typically with
-    ``@physical.kernel(verify=False)`` so they can be inlined into a complete
-    circuit. Each register (``bloqade.types.Register``) contains one block's
-    physical qubits in code order. Register element ``i`` is the atom initially
-    pinned at ``locations[block][i]``.
+    Declare `locations[block][i]` as the initial Gemini `LocationAddress`
+    of data qubit `i` in logical block `block`. Each row has the same
+    positive width. All sites are distinct. Logical allocations consume
+    rows in order.
 
-    * ``initialize(qubits) -> None`` prepares logical zero in one register.
-    * A single-block gate such as ``h(qubits) -> None`` acts on one register.
-      Use the SQuIN gate name, including the ``_adj`` suffix.
-    * A two-block gate takes ``(first, second)`` and returns ``None``.
-      For controlled gates the control register is first.
-    * ``detectors(bits)`` takes one block's Z measurements in atom order and
-      returns a list of detector parities. ``observable(bits)`` takes the same
-      ``IList[MeasurementResult, N]`` and returns one logical Z observable.
+    Implement the operations below as physical kernels, typically with
+    `@physical.kernel(verify=False)` so they can be inlined into a complete
+    circuit. Each data register (`bloqade.types.Register`) contains one
+    block's data qubits in code order.
+
+    Initialization and gates
+    ------------------------
+
+    * `initialize(q)` prepares logical zero in one data register.
+    * A gate takes one or two data registers, with the control first for
+      controlled gates. Use the SQuIN gate name, including the `_adj` suffix.
+    * A gate can allocate fresh ancillas with `physical.qalloc`. The compiler
+      chooses their locations. Rotate them into their measurement bases and
+      return the register, including any ancillas allocated by subgates.
+      Gates without ancillas return `None`.
+    * For automatic readout, each gate returning ancillas needs a companion
+      kernel named `<gate>_detectors(bits)`, such as `s_detectors` or
+      `s_adj_detectors`. It receives the measurements of one invocation's
+      returned register and returns a list of detector parities.
+
+    The lowerer tracks each invocation separately, including each scalar
+    call in a broadcast. Subsequent gates receive only the data registers.
+    All qubits are measured together at terminal readout.
+
+    Default readout
+    ---------------
+
+    `LowerToPhysical(code).emit(circuit)` uses `code.default_post_processing`
+    for logical Z measurement. Define the following kernels on the code.
+
+    * `observable(bits)` returns one logical Z observable.
+    * The optional `detectors(bits)` kernel returns a list of data checks.
+
+    Both kernels receive only one block's data measurements in code order.
+    The resulting physical kernel returns two flat lists as
+    `(detectors, observables)`. Blocks appear in the logical circuit's
+    measurement order. Within each block, data checks precede gate checks
+    in invocation order. A two-block gate contributes its checks to its
+    first operand.
+
+    Alternative readouts
+    --------------------
+
+    Pass `readout=` to `LowerToPhysical.emit` to replace the default readout.
+    Two forms are supported.
+
+    A `Readout` instance specifies how to measure each data block. Supply
+    `observable` and optionally `prepare` for a basis rotation and `detectors`
+    for data checks. Omitting `detectors` skips data checks. The lowerer
+    still performs terminal measurement and invokes the gate detector
+    kernels in the same order as for default readout.
+
+    A physical kernel `readout(blocks)` takes full control of measurement
+    and post-processing. It receives one register per logical block in
+    measurement order. Each register starts with the data, followed in
+    invocation order by the ancillas of gates whose first operand was
+    that block.
+
+    The kernel must measure all allocated qubits in one terminal broadcast.
+    It defines its own detectors, observables and return value. The lowerer
+    skips automatic gate detector generation. Pass `readout=qec.terminal_measure`
+    to obtain raw measurement bits grouped by logical block.
+
+    A subclass may expose alternative readouts as named attributes such as
+    `read_x` or `read_y`. These names are optional conventions. The lowerer
+    uses them only when explicitly passed as `readout=`.
     """
 
     locations: ClassVar[Sequence[Sequence[LocationAddress]]] = ()
@@ -70,27 +170,11 @@ class Microarchitecture(ABC):
     def initialize(self) -> ir.Method:
         """Physical kernel that prepares logical zero in one allocated block."""
 
-    @cached_property
-    def default_post_processing(self) -> ir.Method:
-        """Return a readout kernel taking an IList of registers in measurement order.
-
-        Its result is a pair of flat lists of detectors and logical observables.
-        """
-        detectors, observable = self.detectors, self.observable
-        if detectors is None or observable is None:
+    @property
+    def default_post_processing(self) -> Readout:
+        """Read logical Z and include data and gate detectors."""
+        if self.observable is None:
             raise NotImplementedError(
-                f"{type(self).__name__} must define detectors and observable "
-                "for default post-processing"
+                f"{type(self).__name__} must define observable for default readout"
             )
-
-        @physical.kernel(verify=False)
-        def post_process(blocks: ilist.IList[Register, Any]):
-            bits = terminal_measure(blocks)
-            dets = detectors(bits[0])
-            obs = ilist.IList([observable(bits[0])])
-            for i in range(1, len(blocks)):
-                dets = dets + detectors(bits[i])
-                obs = obs + [observable(bits[i])]
-            return dets, obs
-
-        return post_process
+        return Readout(detectors=self.detectors, observable=self.observable)
