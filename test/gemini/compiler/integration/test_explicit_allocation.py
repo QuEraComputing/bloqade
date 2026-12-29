@@ -1,19 +1,18 @@
 """End-to-end integration tests for explicit qubit allocation.
 
-These tests exercise the full ``squin_to_move`` pipeline with kernels that mix
+These tests exercise ``LogicalPipeline`` with kernels that mix
 ``squin.qalloc`` (un-pinned) and ``gemini.new_at`` (pinned) qubits, and
 verify the resulting move IR carries the requested pinned addresses.
 Failure-mode tests confirm const-prop, over-constraining and
 semantic-illegality errors surface at compile time.
 """
 
-from test.gemini._squin_to_move_helper import squin_to_move
-
 import pytest
 import bloqade.squin as squin
 from kirin.dialects import ilist
 from kirin.ir.exception import ValidationErrorGroup
 from bloqade.lanes.dialects import move
+from bloqade.lanes.transform import LogicalPipeline
 from bloqade.lanes.dialects.arch import new_at
 from bloqade.lanes.bytecode.encoding import LocationAddress
 from bloqade.lanes.validation.address import get_validation
@@ -27,11 +26,10 @@ _PLACEMENT = LogicalPlacementStrategyNoHome()
 
 
 def _compile(kernel):
-    return squin_to_move(
-        kernel,
+    return LogicalPipeline(
         layout_heuristic=_LAYOUT,
         placement_strategy=_PLACEMENT,
-    )
+    ).emit(kernel)
 
 
 def _collect_fill_addresses(mt) -> tuple[LocationAddress, ...]:
@@ -84,13 +82,7 @@ def test_unannotated_kernel_unchanged():
     Captured against ``LogicalLayoutHeuristic`` + ``LogicalPlacementStrategyNoHome``
     on the gemini logical arch spec.
 
-    ``LocalRz`` dropped from 2 to 0 and ``Store`` from 9 to 7 (one Store per
-    deleted ``LocalRz`` statement) once ``EliminateRz`` started running in
-    ``LogicalNativeToPlace``: H's two ``Rz`` layers commute into the sole
-    ``LocalR`` between them and the terminal measurement's residual, instead
-    of surviving as their own statements. ``Constant`` is unchanged at 3: the
-    shifted axis folds to a literal that already appears in the block, and CSE
-    merges the two.
+    The logical pipeline eliminates Z rotations on the MOVE program.
     """
 
     @gemini.logical.kernel(aggressive_unroll=True)
@@ -106,13 +98,6 @@ def test_unannotated_kernel_unchanged():
     for s in out.callable_region.walk():
         counts[type(s).__name__] = counts.get(type(s).__name__, 0) + 1
 
-    # `Constant` is 4 rather than 3 because `NormalizeGateAxisAngles` rewrites
-    # this kernel's `-0.25` axis angle to `0.75`, while `-0.25` is still needed
-    # as a *rotation* angle -- so the two roles stop sharing one constant. That
-    # is the rule costing a constant on a shallow kernel; it is worth it
-    # because the same rule takes a 40-layer kernel from 22 constants and 20
-    # distinct axis angles (up to 5.0 turns) down to 5 and 4. Nothing fuses
-    # differently here either way: 0.75 and 0.25 are distinct axes regardless.
     expected_counts = {
         "CZ": 1,
         "Constant": 4,
@@ -148,7 +133,7 @@ def test_unannotated_kernel_unchanged():
 
 
 def test_e2e_const_prop_failure_surfaces_at_compile_time():
-    """new_at with a non-constant address arg makes squin_to_move raise with
+    """new_at with a non-constant address arg makes LogicalPipeline raise with
     a 'compile-time constant' diagnostic."""
 
     @gemini.logical.kernel(verify=False)

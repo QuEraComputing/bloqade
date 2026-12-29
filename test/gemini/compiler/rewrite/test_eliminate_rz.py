@@ -716,7 +716,9 @@ def test_star_rz_is_left_alone_silently(recwarn):
     star = extensions.StarRz(theta.result, reg.result)
     block = ir.Block([q, reg, theta, star])
 
-    rewrite.Walk(EliminateRz()).rewrite(block)
+    with pytest.warns(DeprecationWarning, match="EliminateRz"):
+        rule = EliminateRz()
+    rewrite.Walk(rule).rewrite(block)
 
     assert star in list(block.stmts)
     assert not recwarn.list
