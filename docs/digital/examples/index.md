@@ -103,6 +103,19 @@ You can also write your quantum programs using the QASM2 dialect directly in blo
 </div>
 
 
+## Gemini Physical
+
+<div class="grid cards style=font-size:1px;" markdown>
+
+-   [Decode a Steane Bell pair on Gemini](gemini_physical/steane_bell_pair.py)
+
+    ---
+
+    Compare Bell-pair coincidences before and after decoding with the logical, physical, and custom QEC interfaces.
+
+</div>
+
+
 ## Gemini Logical Dialect
 
 Gemini Logical examples focus on logical-kernel workflows built on top of `bloqade-lanes`, including physical compilation, noisy simulation, and detector/observable analysis.

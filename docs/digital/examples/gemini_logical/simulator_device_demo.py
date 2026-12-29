@@ -30,7 +30,7 @@ from kirin.ir.method import Method
 
 # Functions and methods
 from bloqade.decoders import BpLsdDecoder
-from bloqade.lanes import GeminiLogicalSimulator
+from bloqade.gemini.logical import GeminiLogicalSimulator
 
 # Dialect groups
 from bloqade.gemini import logical
