@@ -40,7 +40,9 @@ def kernel(self):
     The first gate on a qubit may be any rotation, which prepares its initial
     state. After that, ``rx``, ``ry``, ``rz`` and ``u3`` are accepted only at
     multiples of π/2 and compile to the equivalent Clifford gate, up to global
-    phase.
+    phase. This rewrite allows up to 1e-12 radians of roundoff and rejects
+    nonfinite angles or angles too large to resolve at that precision.
+    Even identity rotations are invalid after terminal measurement.
 
     The number of physical qubits per logical qubit is fixed at Steane
     [[7,1,3]]'s seven. It is not configurable: this is the first version of
