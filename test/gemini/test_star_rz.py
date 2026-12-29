@@ -116,13 +116,31 @@ def test_star_rz_statement_check_rejects_invalid_support():
             gemini.logical.terminal_measure(reg)
 
 
-def test_star_rz_pipeline_produces_physical_local_rz_after_transversal_rewrite():
+def _star_rotation(physical_move):
+    """Find the rotation whose axis absorbs the STAR phase on the next H."""
+    assert not any(
+        isinstance(stmt, (move.StarRz, move.LocalRz, move.GlobalRz))
+        for stmt in physical_move.callable_region.walk()
+    )
+    (shifted,) = (
+        stmt
+        for stmt in physical_move.callable_region.walk()
+        if isinstance(stmt, move.LocalR) and isinstance(stmt.axis_angle.owner, py.Sub)
+    )
+    angle = shifted.axis_angle.owner.rhs.owner
+    assert isinstance(angle, func.Invoke)
+    assert angle.callee is steane_star_theta
+    return shifted.location_addresses, angle
+
+
+def test_star_rz_shifts_the_next_rotation_on_its_support():
     theta = math.pi / 16
 
     @gemini.logical.kernel(aggressive_unroll=True, verify=False)
     def kernel():
         reg = squin.qalloc(1)
         gemini.logical.extensions.star_rz(theta, reg[0])
+        squin.h(reg[0])
         gemini.logical.terminal_measure(reg)
 
     physical_move = LogicalPipeline(
@@ -130,28 +148,8 @@ def test_star_rz_pipeline_produces_physical_local_rz_after_transversal_rewrite()
         placement_strategy=LogicalPlacementStrategyNoHome(),
     ).emit(kernel, no_raise=False)
 
-    assert not any(
-        isinstance(stmt, move.StarRz) for stmt in physical_move.callable_region.walk()
-    )
-    local_rz_nodes = [
-        stmt
-        for stmt in physical_move.callable_region.walk()
-        if isinstance(stmt, move.LocalRz)
-    ]
-    star_rz_nodes = [
-        stmt
-        for stmt in local_rz_nodes
-        if tuple(stmt.location_addresses)
-        == (
-            LocationAddress(0, 4),
-            LocationAddress(0, 5),
-            LocationAddress(0, 6),
-        )
-    ]
-    assert len(star_rz_nodes) == 1
-    angle_owner = star_rz_nodes[0].rotation_angle.owner
-    assert isinstance(angle_owner, func.Invoke)
-    assert angle_owner.callee is steane_star_theta
+    sites, angle_owner = _star_rotation(physical_move)
+    assert sites == tuple(LocationAddress(0, i) for i in (4, 5, 6))
     assert len(angle_owner.inputs) == 1
     input_owner = angle_owner.inputs[0].owner
     assert isinstance(input_owner, py.Constant)
@@ -163,6 +161,7 @@ def test_star_rz_pipeline_accepts_parameterized_theta():
     def kernel(theta: float):
         reg = squin.qalloc(1)
         gemini.logical.extensions.star_rz(theta, reg[0])
+        squin.h(reg[0])
         gemini.logical.terminal_measure(reg)
 
     physical_move = LogicalPipeline(
@@ -170,15 +169,9 @@ def test_star_rz_pipeline_accepts_parameterized_theta():
         placement_strategy=LogicalPlacementStrategyNoHome(),
     ).emit(kernel, no_raise=False)
 
-    assert not any(
-        isinstance(stmt, move.StarRz) for stmt in physical_move.callable_region.walk()
-    )
-    assert any(
-        isinstance(stmt, move.LocalRz)
-        and isinstance(stmt.rotation_angle.owner, func.Invoke)
-        and stmt.rotation_angle.owner.callee is steane_star_theta
-        for stmt in physical_move.callable_region.walk()
-    )
+    sites, angle = _star_rotation(physical_move)
+    assert sites == tuple(LocationAddress(0, i) for i in (4, 5, 6))
+    assert len(angle.inputs) == 1
 
 
 def test_star_rz_pipeline_preserves_support_after_prior_single_qubit_gate():
@@ -190,6 +183,7 @@ def test_star_rz_pipeline_preserves_support_after_prior_single_qubit_gate():
         reg = squin.qalloc(1)
         squin.h(reg[0])
         extensions.star_rz(theta_turns, ilist.IList([reg[0]]), qubit_indices=(0, 2, 4))
+        squin.h(reg[0])
         gemini.logical.terminal_measure(reg)
 
     physical_move = LogicalPipeline(
@@ -197,18 +191,8 @@ def test_star_rz_pipeline_preserves_support_after_prior_single_qubit_gate():
         placement_strategy=LogicalPlacementStrategyNoHome(),
     ).emit(kernel, no_raise=False)
 
-    local_rz_nodes = [
-        stmt
-        for stmt in physical_move.callable_region.walk()
-        if isinstance(stmt, move.LocalRz)
-        and tuple(stmt.location_addresses)
-        == (
-            LocationAddress(0, 0),
-            LocationAddress(0, 2),
-            LocationAddress(0, 4),
-        )
-    ]
-    assert len(local_rz_nodes) == 1
+    sites, _ = _star_rotation(physical_move)
+    assert sites == tuple(LocationAddress(0, i) for i in (0, 2, 4))
 
 
 def test_star_rz_without_transversal_rewrite_remains_logical_move_statement():

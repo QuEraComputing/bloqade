@@ -446,7 +446,7 @@ requires-dist = [
     { name = "bloqade-decoders", specifier = ">=0.8.0" },
     { name = "bloqade-decoders", extras = ["mwpf", "mle", "milp", "mld", "sinter"], marker = "extra == 'decoding'" },
     { name = "bloqade-decoders", extras = ["tesseract"], marker = "python_full_version >= '3.12' and extra == 'decoding'" },
-    { name = "bloqade-lanes", specifier = ">=0.14.0" },
+    { name = "bloqade-lanes", specifier = ">=0.14.1" },
     { name = "bloqade-lanes", extras = ["sim"], marker = "extra == 'sim'" },
     { name = "bloqade-lanes", extras = ["visualization"], marker = "extra == 'atom-vis'" },
     { name = "bloqade-ppvm", specifier = "~=0.5.0" },
@@ -626,7 +626,7 @@ tesseract = [
 
 [[package]]
 name = "bloqade-lanes"
-version = "0.14.0"
+version = "0.14.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bloqade-circuit", extra = ["qasm2"] },
@@ -639,13 +639,13 @@ dependencies = [
     { name = "scipy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/70/f8e2e1ce87eb028cb8280b80ce4a8ce29d0d40e2be7c8cb1d47903b86858/bloqade_lanes-0.14.0.tar.gz", hash = "sha256:5210b73cc427a91c31db92939c07f85321a2bdaea21cef98e62f8241756b6e4a", size = 1000244, upload-time = "2026-12-10T16:51:03.498Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/c0/5e00838055549e4c6dc59a76f7604cf07e6ce703a5cc401afd651e8e65ba/bloqade_lanes-0.14.1.tar.gz", hash = "sha256:7f1ade001a83408aacbfe6e1a91ebabfb81b40db40c85e9eb38aedf7fbb6cd68", size = 1019000, upload-time = "2026-12-22T22:35:29.65Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/42/f31d5caa0a1b8cb97e5b2647bad1868c5ffae65e685c97e317d2a353c554/bloqade_lanes-0.14.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:91b5263aa2e36c1457517640cdab27b032c0fa6684a380219c8af3c2287eb5c7", size = 26523567, upload-time = "2026-12-10T16:50:50.472Z" },
-    { url = "https://files.pythonhosted.org/packages/90/4b/f39da54e6bac11b623da48a98e5f6a4215d87e51e9d8fdad607ed3d92400/bloqade_lanes-0.14.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:3ae95bbb5cc7b9bace09c98141e0e619ce1ce7558552b6f07f6d6e62335469db", size = 26414434, upload-time = "2026-12-10T16:50:53.368Z" },
-    { url = "https://files.pythonhosted.org/packages/de/39/2795e3f28295fa5cf01a4467dae24c735fa5cafb221ca9d2738d77637ae5/bloqade_lanes-0.14.0-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:88a489ce9e85d33e3c372bf41119ef2032134075c51fe320c27d54dfe87238be", size = 29998975, upload-time = "2026-12-10T16:50:56.064Z" },
-    { url = "https://files.pythonhosted.org/packages/df/f7/aa51d2af5e87ae2c1ab5203547551ed4dcd147fc7fc7531b9a3a1fdfecdf/bloqade_lanes-0.14.0-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:9a0b6cb3616231b1218014d05a0a016d23831b0a0beb039f04b5240a14d786be", size = 29097751, upload-time = "2026-12-10T16:50:58.761Z" },
-    { url = "https://files.pythonhosted.org/packages/bb/8e/87d36ddf5e04ce0b8a17bb465ba6eebc3b3944aac5119f2ec9bbf4a90c6f/bloqade_lanes-0.14.0-cp311-abi3-win_amd64.whl", hash = "sha256:480ecc15a767073f9c2334876c9a0c9f3f053d19ccd6006d39b3a2284baa8082", size = 26845125, upload-time = "2026-12-10T16:51:01.159Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/9f/8705642f5f29074722376f2bc78620801541c341c3cb12a5f6c810d54027/bloqade_lanes-0.14.1-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:b3e7c6aa37f027ecca8948e6879447248edbdeb48c5630b3ab94de64f90ba092", size = 26574694, upload-time = "2026-12-22T22:35:14.642Z" },
+    { url = "https://files.pythonhosted.org/packages/77/24/10590b64ee04cb61b4f90607f2f881e0a16e2a5717c3aab2774118dd9bc8/bloqade_lanes-0.14.1-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:e8164f828f7ec0794ada66573d816a3c8cc843def21c637a0ecd8efb0b2c4c37", size = 26460921, upload-time = "2026-12-22T22:35:18.077Z" },
+    { url = "https://files.pythonhosted.org/packages/45/54/b308d1403cbee890c9f6dd7912a041f83a3be03536e9392fbc27758baf5d/bloqade_lanes-0.14.1-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:cce81b973a01fa9d89d781e885dc193c6f9b0b394581a2549e30870e4859a397", size = 30025428, upload-time = "2026-12-22T22:35:21.55Z" },
+    { url = "https://files.pythonhosted.org/packages/78/9a/50b4e7c6fc086f04909062c7f9ba52bccf14d183c2c5bc3c5f169df050f4/bloqade_lanes-0.14.1-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:4ded240f2d5fc78d05becd49ef21831d88cd0c529039eaa5ce8df234ae4c08a8", size = 29127080, upload-time = "2026-12-22T22:35:24.436Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/bc/0cee5bc621fdd0453384143e0d775b48c789c47a69432a16d039794df2d8/bloqade_lanes-0.14.1-cp311-abi3-win_amd64.whl", hash = "sha256:095085d9b384f63b9e2c42b0428c34abf8c20045a8845993a37f3c8e06964f81", size = 26868763, upload-time = "2026-12-22T22:35:27.381Z" },
 ]
 
 [package.optional-dependencies]

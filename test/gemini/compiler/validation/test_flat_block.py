@@ -73,12 +73,7 @@ def test_a_multi_block_region_nested_in_a_statement_is_rejected():
 
 
 def test_a_real_compiled_kernel_passes():
-    """The shape the post-unroll window actually produces.
-
-    This is the check that matters: if a normal logical kernel ever stopped
-    satisfying the precondition, `EliminateRz` would be silently skipped under
-    `no_raise` and every `Rz` would survive to the backend.
-    """
+    """The MOVE phase analysis expects a single block after lowering."""
 
     @gemini_logical.kernel(aggressive_unroll=True)
     def kernel():
@@ -92,14 +87,12 @@ def test_a_real_compiled_kernel_passes():
         get_arch_spec(), transversal_rewrite=True, simulation=False
     ).emit(kernel)
 
-    # The pipeline has moved past the native window by now, but the flat shape
-    # is what it was validated against and is preserved through lowering.
     assert _errors(out) == []
 
 
 @pytest.mark.parametrize("no_raise", [False, True])
 def test_the_pipeline_still_compiles_a_normal_kernel(no_raise):
-    """The validation gate must not reject what the pipeline normally emits."""
+    """Compile the same logical kernel in both error modes."""
 
     @gemini_logical.kernel(aggressive_unroll=True)
     def kernel():
