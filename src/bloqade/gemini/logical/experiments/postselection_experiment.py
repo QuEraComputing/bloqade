@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import reprlib
 from typing import TYPE_CHECKING
 from collections.abc import Mapping
 
@@ -122,6 +123,29 @@ class PostSelectionExperiment:
         # This simulator object is used for compiling down and adding noise to a circuit
         # to construct a DEM for initializing the decoder.
         self._simulator = GeminiLogicalSimulator()
+
+    def __repr__(self) -> str:
+        """Show the decoder, default device and up to three basis labels.
+
+        Larger mappings show only the count. Formatting never runs the experiment.
+        """
+        try:
+            circuits = self.tomography_circuits
+            decoder = self.decoder
+            device = type(self.device).__name__
+        except AttributeError:
+            return object.__repr__(self)
+
+        count = len(circuits)
+        bases = (
+            f"bases={reprlib.repr(list(circuits))}"
+            if count <= 3
+            else f"num_bases={count}"
+        )
+        decoder_name = getattr(decoder, "__name__", type(decoder).__name__)
+        return (
+            f"{type(self).__name__}({bases}, decoder={decoder_name}, device={device})"
+        )
 
     # TODO: We have to specify the number of logical qubits and number of output qubits here because, given our kernels that take reg as an input, we
     # don't know how many logical qubits that kernel has. -- we can try to implement a compiler pass to infer both the number of qubits and the

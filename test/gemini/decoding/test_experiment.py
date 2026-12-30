@@ -196,6 +196,36 @@ def _new_mld_experiment(msd_circuits, tomography_circuits) -> PostSelectionExper
     )
 
 
+def test_postselection_experiment_repr_before_init():
+    exp = object.__new__(PostSelectionExperiment)
+    assert repr(exp) == object.__repr__(exp)
+
+
+def test_postselection_experiment_repr(msd_circuits, tomography_circuits):
+    exp = _new_mld_experiment(msd_circuits, tomography_circuits)
+    expected = (
+        "PostSelectionExperiment(bases=['X', 'Y', 'Z'], decoder=TableDecoder, "
+        "device=GeminiLogicalSimulator)"
+    )
+    assert repr(exp) == str(exp) == expected
+    assert exp._postselection_exp_cache.dem_kernels is None
+
+    exp.decoder = MILPDecoder
+    assert "decoder=MILPDecoder" in repr(exp)
+
+
+def test_postselection_experiment_repr_limits_basis_output(
+    msd_circuits, tomography_circuits
+):
+    kernel = tomography_circuits["X"]
+    many = {str(i): kernel for i in range(100)}
+    assert "num_bases=100" in repr(_new_mld_experiment(msd_circuits, many))
+
+    long_label = "X" * 1000
+    exp = _new_mld_experiment(msd_circuits, {long_label: kernel})
+    assert long_label not in repr(exp)
+
+
 def test_postselection_experiment_dem_circuits_requires_kernels(
     msd_circuits,
     tomography_circuits,
