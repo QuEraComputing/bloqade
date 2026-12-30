@@ -23,4 +23,4 @@ print(stim_program)
 ```
 
 
-See also the [stim API reference](../../reference/bloqade-circuit/src/bloqade/stim/)
+See also the [stim API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/stim/)

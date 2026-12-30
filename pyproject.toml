@@ -35,6 +35,10 @@ dependencies = [
     "typing-extensions>=4.12"
 ]
 
+[project.urls]
+Documentation = "https://bloqade.quera.com/docs/start/"
+"API Reference" = "https://bloqade.quera.com/docs/reference/bloqade/stable/"
+
 [project.optional-dependencies]
 # Requirements for code that moved here from bloqade-lanes are listed
 # explicitly: lanes >= 0.12.2 no longer defines the `cudaq`, `clifft`, or

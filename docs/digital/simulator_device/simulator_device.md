@@ -1,6 +1,6 @@
 # Simulation devices
 
-A simulation device can run a [task](./tasks.md), such as executing a kernel.
+A simulation device can run a [task](https://bloqade.quera.com/docs/run/tasks/), such as executing a kernel.
 It acts just like a device that is an actual hardware, but runs everything in a local simulation.
 As such, it can also be used to inspect the results of your program beyond what is possible on a QPU.
 For example, you can return the `state_vector` of the quantum register at the end of the task execution.

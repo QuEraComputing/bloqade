@@ -2,9 +2,9 @@
 
 Bloqade provides a set of pre-defined domain specific languages (DSLs), with which you can write your programs and circuits.
 We call these DSLs *dialects*.
-For a list of available dialects [see blow](#available-dialects).
+For a list of available dialects [see below](#available-dialects).
 
-Once you have defined your kernel, you can inspect their Intermediate Representation (IR), apply different optimizations using compiler passes, or run them on a [(simulator) device](../simulator_device/simulator_device.md).
+Once you have defined your kernel, you can inspect their Intermediate Representation (IR), apply different optimizations using compiler passes, or run them on a [(simulator) device](https://bloqade.quera.com/docs/run/simulation-devices/).
 
 !!! info "Kernels & dialects in a nutshell"
     A **kernel** function is a piece of code that runs on specialized hardware such as a quantum computer or a GPU.
@@ -28,7 +28,7 @@ Instead of running directly, the kernel function body is parsed and translated (
 This IR can be manipulated (e.g. to perform optimizations) and can later be executed by an interpreter that understands the dialect's semantics.
 The interpreter uses an internal instruction set to execute the code on the intended backend, which may be a simulator, virtual machine, or physical device.
 This separation lets developers write high-level, expressive code while the interpreter ensures it runs correctly in the target environment.
-[QuEra's Kirin](https://queracomputing.github.io/kirin/latest/) provides the infrastructure that allows us to define custom dialects tailored towards the needs of programming neutral atom quantum computers in Bloqade
+[QuEra's Kirin](https://bloqade.quera.com/tools/kirin/) provides the infrastructure that allows us to define custom dialects tailored towards the needs of programming neutral atom quantum computers in Bloqade
 While the dialects are not Python syntax, Kirin still uses the Python interpreter to execute the code.
 
 
@@ -44,17 +44,17 @@ Bloqade offers a few different dialects with which you can write your programs.
 All dialects have some advantages for particular applications.
 
 If you are unsure which dialect best suits your needs, have a look at the high-level overview of the (non-exhaustive) list of use cases below.
-Also, we recommend having a look at [the Structural QUantum INstructions (SQUIN) dialect](./squin.md) as it is the most general purpose dialect available and is centrally used in the compilation pipeline.
+Also, we recommend having a look at [the Structural QUantum INstructions (SQUIN) dialect](https://bloqade.quera.com/docs/program/domain-specific-languages/squin/) as it is the most general purpose dialect available and is centrally used in the compilation pipeline.
 
 While the documentation in this section provides some information on the background and a high-level overview, it is also often convenient to learn from examples.
-Have a look at the (growing) [examples collection](../examples/), where you can find different implementations of quantum programs using different dialects.
+Have a look at the (growing) [examples collection](https://bloqade.quera.com/docs/program/tutorials/), where you can find different implementations of quantum programs using different dialects.
 
 
-## [squin](./squin.md)
+## [squin](https://bloqade.quera.com/docs/program/domain-specific-languages/squin/)
 
 This is the central dialect of bloqade-circuit, with which you can write your quantum programs.
 Rather than just defining circuits in terms of gates and qubits, this dialect also makes it possible to use control flow.
-Have a look at [the dedicated documentation page](./squin.md) and the corresponding [API reference](../../reference/bloqade-circuit/src/bloqade/squin/).
+Have a look at [the dedicated documentation page](https://bloqade.quera.com/docs/program/domain-specific-languages/squin/) and the corresponding [API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/).
 
 **Use cases**:
 
@@ -63,11 +63,11 @@ Have a look at [the dedicated documentation page](./squin.md) and the correspond
 * Simulation including noise.
 
 
-## [qasm2](./qasm2.md)
+## [qasm2](https://bloqade.quera.com/docs/program/domain-specific-languages/qasm2/)
 
 There are a number of dialects with which you can write kernels that represent programs in the Quantum Assembly Language (QASM2).
-More details can be found [here](./qasm2.md).
-Also, have a look at the full [qasm2 API reference](../../reference/bloqade-circuit/src/bloqade/qasm2/)
+More details can be found [here](https://bloqade.quera.com/docs/program/domain-specific-languages/qasm2/).
+Also, have a look at the full [qasm2 API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/qasm2/)
 
 **Use cases**:
 
@@ -76,11 +76,11 @@ Also, have a look at the full [qasm2 API reference](../../reference/bloqade-circ
 * Control flow via the extended dialect (not always compatible with native QASM2).
 
 
-## [stim](./stim.md)
+## [stim](https://bloqade.quera.com/docs/program/domain-specific-languages/stim/)
 
 For quantum error correction applications, you may want to use this dialect.
-See this [documentation page](./stim.md) for more details.
-The full API documentation is [available here](../../reference/bloqade-circuit/src/bloqade/stim/).
+See this [documentation page](https://bloqade.quera.com/docs/program/domain-specific-languages/stim/) for more details.
+The full API documentation is [available here](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/stim/).
 
 **Use cases**:
 

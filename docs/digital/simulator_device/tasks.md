@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks are generally executed by [devices](./simulator_device.md).
+Tasks are generally executed by [devices](https://bloqade.quera.com/docs/run/simulation-devices/).
 A task can be run locally or remotely.
 On the one hand, when running locally, your local machine will execute the task at hand and wait for the result.
 On the other hand, when a task is submitted to be executed on a remote device, you will obtain an object similar to a future object in async programming, which can await the result (or not).

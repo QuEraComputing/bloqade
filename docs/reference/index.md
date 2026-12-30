@@ -1,9 +1,10 @@
 # API Reference
 
-Here you can find a full API reference grouped by the respective submodules of bloqade:
+Browse the [Bloqade API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/)
+or choose an SDK release from the [compatibility matrix](https://bloqade.quera.com/docs/reference/bloqade/stable/compatibility/).
 
-* [`bloqade-circuit`](./bloqade-circuit/src/bloqade/types)
-* [`bloqade-lanes`](./bloqade-lanes/python/bloqade/gemini/device)
+* [`bloqade-circuit`](https://bloqade.quera.com/docs/reference/bloqade/stable/express/)
+* [`bloqade-lanes`](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/lanes/)
 * [`bloqade-analog`](./bloqade-analog/src/bloqade/analog/)
 
 Please note that the reference is auto-generated and therefore follows the structure of the code.

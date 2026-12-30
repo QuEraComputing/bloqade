@@ -9,6 +9,9 @@
 </div>
 </div>
 
+For the current SDK, see the [Bloqade documentation](https://bloqade.quera.com/docs/start/)
+and [versioned API reference](https://bloqade.quera.com/docs/reference/bloqade/stable/).
+
 Bloqade is [QuEra Computing](https://quera.com)'s software development kit (SDK) for neutral atom quantum computers. It is designed to be a hub of embedded domain-specific languages (eDSLs) for neutral atom quantum computing. Bloqade is built on top of [Kirin](https://github.com/QuEraComputing/kirin), the Kernel Intermediate Representation Infrastructure.
 
 !!! warning
@@ -25,19 +28,19 @@ To install Bloqade, you can use the following command:
 pip install bloqade
 ```
 
-To install the extensions or extras for Bloqade and to setup the development environment, please refer to the [installation guide](install.md).
+See the [installation guide](https://bloqade.quera.com/docs/start/installation/) for common options, the [full list of extras](install.md#optional-extras) for this checkout, and the [development guide](https://bloqade.quera.com/docs/start/contributing/#development) to set up a development environment.
 
 ## Getting Started
 
 To get started with Bloqade, you can refer to the following tutorials:
 
-- [Background](background.md): Background information on neutral atom quantum computing.
-- [Digital quick start](quick_start/circuits/index.md): A quick start guide on writing digital circuits.
+- [Background](https://bloqade.quera.com/docs/start/background/): Background information on neutral atom quantum computing.
+- [Digital quick start](https://bloqade.quera.com/docs/start/quick-start/): A quick start guide on writing digital circuits.
 - [Analog quick start](quick_start/analog/index.md): A quick start guide for the analog quantum computing eDSL (same as older `bloqade` versions).
 
 ## Contributing
 
-We welcome contributions to Bloqade. Please refer to the [contribution guide](contrib.md) for more information.
+We welcome contributions to Bloqade. Please refer to the [contribution guide](https://bloqade.quera.com/docs/start/contributing/) for more information.
 
 ## License
 

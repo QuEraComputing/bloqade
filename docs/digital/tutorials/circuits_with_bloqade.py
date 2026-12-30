@@ -1,9 +1,9 @@
 # %% [markdown]
 # # Circuits with Bloqade
 #
-# In this tutorial we will demonstrate how to write circuits and quantum executions with Bloqade. Specifically, we will use the `squin` dialect set from the compiler toolchain `kirin`. `SQUIN` stands for `S`tructural `Qu`antum `IN`struction set and is the circuit-level representation of quantum executions. It is built on top of the `kirin` framework, an [open-source compiler toolchain](https://queracomputing.github.io/kirin/latest/) for embedded domain-specific languages (eDSLs) that target scientific computing kernels. A key feature of squin is the _kernel_, which can roughly be seen as the object which will be executed on the target hardware. Naturally, this hardware could be a quantum computer, but it also extends to classical execution as well, such as mid-circuit feedforward or even non-quantum execution such as robotics.
+# In this tutorial we will demonstrate how to write circuits and quantum executions with Bloqade. Specifically, we will use the `squin` dialect set from the compiler toolchain `kirin`. `SQUIN` stands for `S`tructural `Qu`antum `IN`struction set and is the circuit-level representation of quantum executions. It is built on top of the `kirin` framework, an [open-source compiler toolchain](https://bloqade.quera.com/tools/kirin/) for embedded domain-specific languages (eDSLs) that target scientific computing kernels. A key feature of squin is the _kernel_, which can roughly be seen as the object which will be executed on the target hardware. Naturally, this hardware could be a quantum computer, but it also extends to classical execution as well, such as mid-circuit feedforward or even non-quantum execution such as robotics.
 #
-# These kernels can be built using decorators of python functions. We will use the `@squin.kernel` decorator in this notebook but keep in mind that other eDSLs have different decorators inherited from base Kirin decorators. The decorator lowers Python's abstract syntax tree (AST) into a kirin SSA (single static assignment) form, which is a useful intermediate representation for compiler analysis. You don't have to worry too much about SSA or compilers here, but if you want to learn more check out the [kirin documentation](https://queracomputing.github.io/kirin/latest/).
+# These kernels can be built using decorators of python functions. We will use the `@squin.kernel` decorator in this notebook but keep in mind that other eDSLs have different decorators inherited from base Kirin decorators. The decorator lowers Python's abstract syntax tree (AST) into a kirin SSA (single static assignment) form, which is a useful intermediate representation for compiler analysis. You don't have to worry too much about SSA or compilers here, but if you want to learn more check out the [kirin documentation](https://bloqade.quera.com/tools/kirin/).
 
 # %%
 from typing import Any
@@ -57,7 +57,7 @@ def hello_world(theta: float) -> IList[MeasurementResult, Any]:
 #
 # While you can interact with `squin.qubit` directly, the other two dialects are exposed via wrapper functions that are available directly under the `squin` namespace, or under `squin.broadcast` for parallelized versions of the gates and noise processes, respectively.
 #
-# Refer to the [API documentation](../../../reference/bloqade-circuit/src/bloqade/squin/stdlib/simple/gate) for a full list of the available functionality.
+# Refer to the [API documentation](https://bloqade.quera.com/docs/reference/bloqade/stable/generated/bloqade/squin/stdlib/simple/gate/) for a full list of the available functionality.
 # Note that you are also able to define your own custom gates by defining similar functions.
 
 
@@ -161,7 +161,9 @@ kernel = load_circuit(
 )
 # kernel.print()
 # %% [markdown]
-# Due to the difficulty of representing mid-circuit control flow in cirq, attempting to lower these kernels back to cirq will result in an error.
+# To emit classical controls in Cirq, compare a single measurement result with
+# 0 or 1 and put one gate in each `if` block. Both gates below use the same
+# measurement, so the qubit is measured only once.
 
 
 # %%
@@ -174,19 +176,24 @@ def t_teleport_noargs() -> None:
     target = squin.qalloc(1)[0]
     squin.t(ancilla)
     squin.cx(target, ancilla)
-    if squin.measure(target):
+    bit = squin.measure(target)
+    if bit == 1:
         squin.s(ancilla)
+    if bit == 1:
         squin.x(ancilla)
 
 
-try:
-    print(emit_circuit(t_teleport_noargs))
-    raise (RuntimeError("Oops this should have errored."))
-except Exception as e:
-    print("ERROR:", e)
+controlled = emit_circuit(t_teleport_noargs)
+print(controlled)
+
+# Check that both gates depend on the same measurement.
+(key,) = cirq.measurement_key_objs(controlled)
+gates = [op for op in controlled.all_operations() if op.classical_controls]
+assert [op.without_classical_controls().gate for op in gates] == [cirq.S, cirq.X]
+assert all(cirq.control_keys(op) == {key} for op in gates)
 
 
-# Though measurement without feedforward is possible
+# A measurement can also be used without feedforward.
 @squin.kernel
 def coinflip() -> MeasurementResult:
     qubit = squin.qalloc(1)[0]
@@ -487,11 +494,12 @@ def ghz_constant_depth(n_qubits: int):
         for i in range(n_qubits - 1):
             squin.cx(qreg[i + 1], ancilla[i])
 
-        parity: int = 0
+        parity = False
         bits = squin.broadcast.measure(ancilla)
         for i in range(n_qubits - 1):
-            parity = parity ^ bits[i]
-            if parity == 1:
+            # Compare the measurement with 1 so that XOR acts on two booleans.
+            parity = parity ^ (bits[i] == 1)
+            if parity:
                 squin.x(qreg[i + 1])
         return qreg
 
@@ -506,5 +514,6 @@ task = emulator.task(ghz_constant_depth(3))
 state = task.batch_state(shots=1000, qubit_map=lambda x: x)
 # Even though there is measurement and feedforward, the final state is still pure. Neat!
 print(state.eigenvalues)
+np.testing.assert_allclose(state.eigenvalues, [1.0], atol=1e-5)
 # %% [markdown]
 # As a final note, consider how difficult it would be to represent this circuit in Cirq. In particular, there is a for loop, where inside the for loop there is an algebraic operation (XOR) that feeds forward onto a variable (parity). This circuit is very hard to express in Cirq without some serious hacking of ancilla registers.

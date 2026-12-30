@@ -1,6 +1,6 @@
 # Contributing
 
-Please see [Installation](install.md) for instructions on how to set up your development environment.
+See the [development setup guide](https://bloqade.quera.com/docs/start/contributing/#development) for instructions on setting up your environment.
 
 ## AI policy
 
