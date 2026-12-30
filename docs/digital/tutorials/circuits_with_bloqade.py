@@ -161,7 +161,9 @@ kernel = load_circuit(
 )
 # kernel.print()
 # %% [markdown]
-# Due to the difficulty of representing mid-circuit control flow in cirq, attempting to lower these kernels back to cirq will result in an error.
+# To emit classical controls in Cirq, compare a single measurement result with
+# 0 or 1 and put one gate in each `if` block. Both gates below use the same
+# measurement, so the qubit is measured only once.
 
 
 # %%
@@ -174,19 +176,24 @@ def t_teleport_noargs() -> None:
     target = squin.qalloc(1)[0]
     squin.t(ancilla)
     squin.cx(target, ancilla)
-    if squin.measure(target):
+    bit = squin.measure(target)
+    if bit == 1:
         squin.s(ancilla)
+    if bit == 1:
         squin.x(ancilla)
 
 
-try:
-    print(emit_circuit(t_teleport_noargs))
-    raise (RuntimeError("Oops this should have errored."))
-except Exception as e:
-    print("ERROR:", e)
+controlled = emit_circuit(t_teleport_noargs)
+print(controlled)
+
+# Check that both gates depend on the same measurement.
+(key,) = cirq.measurement_key_objs(controlled)
+gates = [op for op in controlled.all_operations() if op.classical_controls]
+assert [op.without_classical_controls().gate for op in gates] == [cirq.S, cirq.X]
+assert all(cirq.control_keys(op) == {key} for op in gates)
 
 
-# Though measurement without feedforward is possible
+# A measurement can also be used without feedforward.
 @squin.kernel
 def coinflip() -> MeasurementResult:
     qubit = squin.qalloc(1)[0]
@@ -487,11 +494,12 @@ def ghz_constant_depth(n_qubits: int):
         for i in range(n_qubits - 1):
             squin.cx(qreg[i + 1], ancilla[i])
 
-        parity: int = 0
+        parity = False
         bits = squin.broadcast.measure(ancilla)
         for i in range(n_qubits - 1):
-            parity = parity ^ bits[i]
-            if parity == 1:
+            # Compare the measurement with 1 so that XOR acts on two booleans.
+            parity = parity ^ (bits[i] == 1)
+            if parity:
                 squin.x(qreg[i + 1])
         return qreg
 
@@ -506,5 +514,6 @@ task = emulator.task(ghz_constant_depth(3))
 state = task.batch_state(shots=1000, qubit_map=lambda x: x)
 # Even though there is measurement and feedforward, the final state is still pure. Neat!
 print(state.eigenvalues)
+np.testing.assert_allclose(state.eigenvalues, [1.0], atol=1e-5)
 # %% [markdown]
 # As a final note, consider how difficult it would be to represent this circuit in Cirq. In particular, there is a for loop, where inside the for loop there is an algebraic operation (XOR) that feeds forward onto a variable (parity). This circuit is very hard to express in Cirq without some serious hacking of ancilla registers.
