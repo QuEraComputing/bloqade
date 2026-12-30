@@ -121,4 +121,10 @@ Gemini Logical examples focus on logical-kernel workflows built on top of `bloqa
 
     Use `PostSelectionExperiment` to measure how magic-state fidelity changes with the fraction of shots you keep.
 
+-   [Keep Bell shots without reported loss](gemini_logical/postselect_bell.py)
+
+    ---
+
+    Sample once with PPVM and keep the original shot numbers when filtering on loss and detectors.
+
 </div>
