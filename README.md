@@ -26,6 +26,45 @@ uv add bloqade
 
 To install with pip, run `pip install bloqade`.
 
+## Inspect a kernel
+
+[Run the example notebook](docs/kernel-views.ipynb) to explore measurement
+feedback, jump between circuit paths and inspect a Kirin method. Run
+`uv sync --frozen --group doc` from this checkout and select its
+`.venv` as the notebook kernel.
+
+`visualize.draw` reads the existing Kirin IR without running the program.
+SQuIN and native gate kernels open on **Circuit** with an **IR** tab.
+Other methods open directly on **IR**.
+
+```python
+from bloqade import squin, visualize
+
+@squin.kernel
+def feedback():
+    q = squin.qalloc(3)
+    squin.h(q[0])
+    if squin.is_one(squin.measure(q[0])):
+        squin.x(q[1])
+    else:
+        squin.z(q[1])
+    for i in range(2):
+        squin.cx(q[i], q[2])
+    return squin.broadcast.measure(q)
+
+view = visualize.draw(feedback)
+view.save("feedback.html")
+view  # Display in a trusted notebook
+```
+
+![A measurement controls the X gate on the second qubit, followed by two loop iterations.](docs/kernel-feedback.png)
+
+Click a condition to switch branches, expand a subroutine, or select an IR
+statement to inspect its operands and uses. To open only one view, use
+`visualize.circuit(feedback)` or `visualize.pretty_print(feedback)`.
+Standalone HTML files include program details and constants. Review the
+contents before sharing them.
+
 ## Documentation
 
 See the [Bloqade documentation](https://bloqade.quera.com/docs/)

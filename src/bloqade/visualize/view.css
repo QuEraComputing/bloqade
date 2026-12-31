@@ -1,0 +1,81 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --surface: #f5f7fa; --border: #dce2ea;
+  --fg: #192335; --muted: #5f6b7d; --accent: #1264b8;
+  --green: #117559; --wire: #98a6b9; --amber: #975b00;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --tint: color-mix(in srgb, var(--accent) 9%, var(--bg));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1d22; --surface: #242830; --border: #363d49;
+    --fg: #e0e6ef; --muted: #abb6c6; --accent: #68b9ff;
+    --green: #77d8ae; --wire: #677385; --amber: #ffc270;
+  }
+}
+body { margin: 0; font: 13px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+header, nav, .vc-toolbar, .vc-decisions, .vc-stepper {
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+}
+header { justify-content: space-between; border-bottom: 1px solid var(--border); padding: 10px 16px; }
+h1 { margin: 0; font: 600 15px/1.5 var(--mono); overflow-wrap: anywhere; }
+main { max-width: 1400px; margin: auto; padding: 0 clamp(10px, 2.5vw, 24px) 16px; }
+button, input {
+  color: inherit; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 5px; padding: 4px 9px; font: inherit;
+}
+button { cursor: pointer; }
+button[aria-pressed=true], button:enabled:hover { color: var(--accent); background: var(--tint); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+nav button { color: var(--muted); border: 0; font-weight: 600; }
+.vc-toolbar { margin: 14px 0; }
+.vc-stepper { margin-right: auto; color: var(--muted); font-size: 12px; }
+.vc-stepper input { width: 5em; font-family: var(--mono); text-align: right; color: var(--fg); }
+.vc-stepper span, .vc-notes, .vc-info { overflow-wrap: anywhere; }
+.vc-decisions { margin: 10px 0 6px; color: var(--muted); font-size: 12px; }
+.vc-decisions strong { color: var(--fg); margin-right: 4px; }
+.vc-decision { padding: 2px 7px; color: var(--green); background: var(--surface); border: 0; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+.vc-decision[data-arm=else] { color: var(--amber); }
+.vc-scroll {
+  border-radius: 7px; border: 1px solid var(--border);
+  overflow: auto; max-height: 68vh; background: var(--surface);
+}
+.vc-board { position: relative; font: 12px/1 var(--mono); min-width: 100%; }
+.vc-wire { position: absolute; height: 1px; background: var(--wire); left: 0; right: 0; }
+.vc-wire span {
+  position: sticky; left: 0; top: auto; display: inline-block; z-index: 3;
+  padding: 0 12px; line-height: 28px; transform: translateY(-50%);
+  background: var(--surface); color: var(--muted); border-right: 1px solid var(--border);
+}
+.vc-gate {
+  position: absolute; border: 1px solid var(--accent); color: var(--accent); background: var(--tint);
+  padding: 0 4px; border-radius: 5px; font: 600 13px/1.3 var(--mono);
+  display: grid; align-content: center; justify-items: center;
+}
+.vc-gate small { font-weight: 400; font-size: 10px; }
+.vc-gate:enabled:hover, .vc-gate.chosen { box-shadow: 0 0 0 2px var(--accent); }
+.vc-gate.readout { --accent: var(--green); background: var(--bg); }
+.vc-gate.call { background: var(--bg); color: var(--fg); border-style: dashed; }
+.vc-gate.call:before { content: "＋"; position: absolute; top: 2px; left: 1px; color: var(--accent); font-size: 10px; }
+.vc-connection { position: absolute; width: 2px; background: var(--accent); }
+.vc-dot, .vc-cross {
+  position: absolute; border-radius: 50%; width: 10px; height: 10px;
+  background: var(--accent); transform: translate(-50%, -50%);
+}
+.vc-cross { background: var(--surface); color: var(--accent); font: 22px/22px var(--mono); width: 22px; height: 22px; text-align: center; }
+.vc-group {
+  position: absolute; border: 1px dashed var(--wire); border-radius: 6px;
+  background: transparent; color: var(--muted); pointer-events: none;
+}
+.vc-group > * {
+  pointer-events: auto; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; padding: 2px 5px; font: 11px/16px var(--mono); border: 0;
+  background: var(--surface); color: var(--muted);
+}
+.vc-info { color: var(--muted); min-height: 28px; padding: 6px 0; font-size: 12px; }
+.vc-notes { color: var(--amber); background: var(--surface); border-radius: 6px; padding: 8px 12px; margin-top: 10px; }
+.vc-notes summary { cursor: pointer; }
+.vc-notes ul { margin: 6px 0 0; padding-left: 18px; }
