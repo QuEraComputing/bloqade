@@ -112,6 +112,82 @@ def test_circuit_and_ir_navigation(tmp_path):
     )
 
 
+def test_circuit_symbols_and_wire_highlights(tmp_path):
+    @squin.kernel
+    def operations(theta: float):
+        q = squin.qalloc(4)
+        squin.rx(theta, q[1])
+        squin.cx(q[3], q[0])
+        squin.cy(q[0], q[1])
+        squin.cz(q[3], q[2])
+        squin.swap(q[2], q[0])
+        squin.ccz(q[3], q[1], q[0])
+        squin.reset(q[1])
+        return squin.broadcast.measure(q)
+
+    probe(
+        tmp_path,
+        visualize.circuit(operations),
+        """
+        const gate = name => find('[data-gate="' + name + '"]');
+        const y = el => {const b = el.getBoundingClientRect(); return b.top + b.height/2};
+        const wires = all('.vc-wire');
+        const aligned = (el, i) => Math.abs(y(el) - y(wires[i])) < 1;
+        const cx = gate('CX'), control = cx.querySelector('.vc-dot');
+        check(aligned(control, 3) && aligned(cx.querySelector('.vc-target'), 0),
+          'control below target');
+        const bounds = control.getBoundingClientRect();
+        const hit = document.elementFromPoint(bounds.x + bounds.width / 2, y(control));
+        check(cx.contains(hit), 'clickable control');
+        hit.click();
+        check(cx.getAttribute('aria-pressed') === 'true' &&
+          all('.vc-wire.active').map(el=>el.textContent).join() === 'q0,q3', 'active operands');
+        cx.click();
+        check(!find('.vc-wire.active'), 'clear');
+        check(gate('CY').textContent === 'Y', 'controlled Y');
+        check(gate('CZ').querySelector('.vc-phase') &&
+          gate('CCZ').querySelectorAll('.vc-dot').length === 2, 'phase gates');
+        const crosses = all('[data-gate=Swap] .vc-cross');
+        check(crosses.length === 2 && aligned(crosses[0], 2) && aligned(crosses[1], 0),
+          'symmetric swap');
+        check(gate('Rx').querySelector('sub').textContent === 'x' &&
+          gate('Rx').title.includes('theta'), 'rotation axis and angle');
+        check(gate('Measure').title.startsWith('Measure (m0)') &&
+          all('[data-gate=Measure] svg').length === 4 && gate('Reset').textContent === 'Reset',
+          'measurements have distinct result labels and reset is separate');
+        """,
+    )
+
+
+def test_collapsed_call_skips_unused_wire_and_keeps_its_own_name(tmp_path):
+    @squin.kernel
+    def CX(a: Qubit, b: Qubit):
+        squin.cx(a, b)
+
+    @squin.kernel
+    def caller():
+        q = squin.qalloc(3)
+        CX(q[0], q[2])
+
+    probe(
+        tmp_path,
+        visualize.circuit(caller),
+        """
+        const call = find('.vc-gate.call');
+        check(call.classList.contains('sparse') && call.textContent === 'CX' &&
+          all('.vc-pin').length === 2 && !find('.vc-target'), 'only two connected wires');
+        // A background Chrome window may not dispatch focus on load.
+        call.dispatchEvent(new FocusEvent('focus'));
+        check(all('.vc-wire.active').map(el=>el.textContent).join() === 'q0,q2',
+          'focus leaves q1 out');
+        call.dispatchEvent(new FocusEvent('blur'));
+        check(!find('.vc-wire.active'), 'blur clears the highlight');
+        call.click();
+        check(find('.vc-target') && !find('.vc-gate.call'), 'expanded CX is a real gate');
+        """,
+    )
+
+
 def test_statement_lifecycle_and_operand_slot_navigation(tmp_path):
     method = pending.similar()
     first = method.callable_region.blocks[0].stmts.at(0)
@@ -235,6 +311,11 @@ def test_jump_to_last_path_without_building_all_the_others(tmp_path):
         visualize.circuit(many),
         """
         check(all('.vc-conditional').length === 60, 'one block per iteration');
+        const [first, second] = all('[data-gate=X]');
+        first.click();
+        second.click();
+        check(first.getAttribute('aria-pressed') === 'false' &&
+          second.getAttribute('aria-pressed') === 'true', 'distinct loop instances');
         for (const gate of ['X', 'Z', 'Measure'])
           check(all('[data-gate="' + gate + '"]').length === 60, 'linear gate count');
         find('.vc-mode').click();

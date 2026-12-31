@@ -99,6 +99,11 @@ def draw(method: ir.Method) -> KernelView:
 def circuit(method: ir.Method) -> KernelView:
     """Draw a SQuIN or native gate kernel from its current IR.
 
+    Hover over a gate or focus it with the keyboard to highlight its wires.
+    Select it to keep the highlight and display its full label. A meter shows
+    a measurement and its result name. Expand a named call to see its gates.
+    When a call skips wires, only the marked wires participate.
+
     Each conditional shows both arms on the same wires. Calls containing a
     conditional start expanded. Choose Explore paths to isolate or compare
     structural alternatives. Some paths may be infeasible.

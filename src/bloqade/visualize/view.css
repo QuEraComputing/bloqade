@@ -31,65 +31,140 @@ button[aria-pressed=true], button:enabled:hover { color: var(--accent); backgrou
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
 nav button { color: var(--muted); border: 0; font-weight: 600; }
-.vc-toolbar { margin: 14px 0; }
-.vc-toolbar .vc-info { margin-right: auto; }
-.vc-stepper { margin-right: auto; color: var(--muted); font-size: 12px; }
-.vc-stepper input { width: 5em; font-family: var(--mono); text-align: right; color: var(--fg); }
+/* Circuit diagrams use solid shapes for targets and outlined areas for scope.
+   All symbols also work without color or downloaded fonts. */
+body:has(.vc-panel) {
+  --accent: #6825cd; --fg: #1a2340; --muted: #5b637c; --wire: #9ca3b7;
+  --surface: #f7f8fc; --border: #e1e3ee; --ink: #30204f;
+  --pulse: #7840db; --gate: #f4eeff; --edge: #a78add;
+  --tint: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  --then: #6830b6; --else: #9c470e; --call: #34235d;
+  font-family: "DM Sans", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  body:has(.vc-panel) {
+    --bg: #151329; --surface: #211f38; --border: #3b3954;
+    --fg: #f4f1ff; --muted: #b2afc8; --wire: #6f708d; --ink: #f1ecff;
+    --accent: #c3a9ff; --pulse: #ba93ff; --gate: #322451; --edge: #8b6ac3;
+    --then: #cfb2ff; --else: #ffb581; --call: #443267;
+  }
+}
+body:has(.vc-panel) header { padding: 11px clamp(10px, 2.5vw, 24px); }
+body:has(.vc-panel) nav { gap: 2px; background: var(--surface); padding: 3px; border-radius: 8px; }
+body:has(.vc-panel) nav button { font-size: 12px; font-weight: 600; padding: 4px 13px; }
+body:has(.vc-panel) nav [aria-pressed=true] {
+  background: var(--bg); color: var(--accent);
+  box-shadow: 0 1px 3px #1406341a, 0 0 0 1px var(--border);
+}
+.vc-toolbar { margin: 12px 0; gap: 8px; }
+.vc-toolbar button { font-size: 12px; font-weight: 550; padding: 6px 11px; border-radius: 7px; }
+.vc-toolbar .vc-mode { color: var(--accent); background: var(--tint); border-color: transparent; }
+.vc-toolbar .vc-mode:hover { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+.vc-toolbar .vc-info, .vc-stepper { margin-right: auto; }
+.vc-stepper, .vc-info { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.vc-stepper input { width: 5em; font-family: var(--mono); text-align: right; }
 .vc-stepper span, .vc-notes, .vc-info { overflow-wrap: anywhere; }
 .vc-decisions { margin: 10px 0 6px; color: var(--muted); font-size: 12px; }
-.vc-decisions strong { color: var(--fg); margin-right: 4px; }
-.vc-decision { padding: 2px 7px; color: var(--green); background: var(--surface); border: 0; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
-.vc-decision[data-arm=else] { color: var(--amber); }
+.vc-decision { padding: 3px 7px; color: var(--then); background: var(--surface); border: 0; font: 12px var(--mono); overflow-wrap: anywhere; }
+.vc-decision[data-arm=else] { color: var(--else); }
 .vc-scroll {
-  border-radius: 7px; border: 1px solid var(--border);
-  overflow: auto; max-height: 68vh; background: var(--surface);
+  border-radius: 10px; border: 1px solid var(--border);
+  overflow: auto; max-height: 68vh; background: var(--bg);
 }
-.vc-board { position: relative; font: 12px/1 var(--mono); min-width: 100%; }
+.vc-board { position: relative; font: 12px/1 var(--mono); margin: auto; }
 .vc-wire { position: absolute; height: 1px; background: var(--wire); left: 0; right: 0; }
 .vc-wire span {
-  position: sticky; left: 0; top: auto; display: inline-block; z-index: 3;
+  position: sticky; left: 0; display: inline-flex; gap: 9px; align-items: center; z-index: 3;
   padding: 0 12px; line-height: 28px; transform: translateY(-50%);
-  background: var(--surface); color: var(--muted); border-right: 1px solid var(--border);
+  background: var(--bg); color: var(--muted); font-weight: 550;
 }
+.vc-wire span::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: color-mix(in srgb,
+    color-mix(in srgb, #8a40f7, #fd7ad5 clamp(0%, var(--position) * 200%, 100%)),
+    #ff7820 clamp(0%, var(--position) * 200% - 100%, 100%));
+}
+.vc-wire.active { background: var(--pulse); box-shadow: 0 1px 0 var(--pulse); }
+.vc-wire.active span { color: var(--accent); }
 .vc-gate {
-  position: absolute; border: 1px solid var(--accent); color: var(--accent); background: var(--tint);
-  padding: 0 4px; border-radius: 5px; font: 600 13px/1.3 var(--mono);
+  position: absolute; border: 1.4px solid var(--edge); color: var(--ink); background: var(--gate);
+  padding: 0 3px; border-radius: 7px; font: 600 15px/1.1 "DM Sans", system-ui, sans-serif;
   display: grid; align-content: center; justify-items: center;
 }
-.vc-gate small { font-weight: 400; font-size: 10px; }
-.vc-gate:enabled:hover, .vc-gate.chosen { box-shadow: 0 0 0 2px var(--accent); }
-.vc-gate.readout { --accent: var(--green); background: var(--bg); }
-.vc-gate.call { background: var(--bg); color: var(--fg); border-style: dashed; }
-.vc-gate.call:before { content: "＋"; position: absolute; top: 2px; left: 1px; color: var(--accent); font-size: 10px; }
-.vc-connection { position: absolute; width: 2px; background: var(--accent); }
-.vc-dot, .vc-cross {
-  position: absolute; border-radius: 50%; width: 10px; height: 10px;
-  background: var(--accent); transform: translate(-50%, -50%);
+.vc-gate .vc-symbol sub { font-size: 10px; vertical-align: -2px; }
+.vc-gate small { font: 11px/1.2 var(--mono); }
+.vc-gate:has(small) .vc-symbol { font-size: 13px; }
+.vc-gate[data-gate=H]:not(.call) { background: var(--pulse); color: var(--bg); border: 0; }
+.vc-gate.readout {
+  display: flex; align-items: center; justify-content: center; gap: 3px;
+  background: var(--bg); border-color: var(--wire); color: var(--fg);
 }
-.vc-cross { background: var(--surface); color: var(--accent); font: 22px/22px var(--mono); width: 22px; height: 22px; text-align: center; }
+.vc-gate.readout svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.vc-gate.readout path + path { stroke: #ed6918; stroke-width: 2.4; }
+.vc-gate.call { background: var(--call); color: white; border: 0; border-radius: 8px; }
+.vc-call-name { font: 600 12px var(--mono); }
+.vc-call-name::before { content: "+ "; color: #f4beff; }
+.vc-pin { left: -2px; right: -2px; position: absolute; height: 3px; }
+.vc-pin::before, .vc-pin::after {
+  content: ""; position: absolute; width: 5px; height: 5px;
+  top: -1px; border-radius: 50%; background: #ccabff;
+}
+.vc-pin::before { left: 0; }
+.vc-pin::after { right: 0; }
+.vc-gate.call.sparse { background: transparent; }
+.vc-gate.call.sparse::before {
+  content: ""; position: absolute; top: 18px; bottom: 18px; left: 50%;
+  border-left: 2px dashed var(--pulse);
+}
+.sparse .vc-call-name, .sparse .vc-pin {
+  position: absolute; background: var(--call); inset-inline: 0; border-radius: 6px;
+}
+.sparse .vc-call-name { top: 0; line-height: 36px; }
+.sparse .vc-pin { width: 14px; height: 14px; margin: -6px auto 0; border-radius: 4px; }
+.sparse .vc-pin::before, .sparse .vc-pin::after { content: none; }
+.vc-connection { position: absolute; width: 2px; background: var(--pulse); }
+.vc-dot, .vc-phase, .vc-cross, .vc-target {
+  position: absolute; border-radius: 50%; width: 11px; height: 11px;
+  background: var(--pulse); transform: translate(-50%, -50%);
+}
+.vc-gate:has(.vc-cross, .vc-target, .vc-phase) { background: transparent; border: none; }
+.vc-gate :is(.vc-dot, .vc-cross, .vc-target, .vc-phase) { top: 50%; left: 50%; }
+.vc-target { width: 26px; height: 26px; background: var(--bg); border: 2px solid var(--pulse); }
+.vc-cross { width: 24px; height: 24px; background: transparent; transform: translate(-50%, -50%) rotate(45deg); }
+.vc-cross::before, .vc-cross::after, .vc-target::before, .vc-target::after {
+  content: ""; position: absolute; inset: 0; margin: auto; background: var(--pulse);
+  width: 2px; height: 100%;
+}
+.vc-cross::after, .vc-target::after { transform: rotate(90deg); }
+.vc-gate:hover, .vc-gate[aria-pressed=true], .vc-gate:focus-visible {
+  outline: 2px solid var(--pulse); outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--tint);
+}
 .vc-group {
-  position: absolute; border: 1px dashed var(--wire); border-radius: 6px;
-  background: transparent; color: var(--muted); pointer-events: none;
+  position: absolute; border: 1px dashed var(--wire); border-radius: 7px;
+  color: var(--muted); pointer-events: none; background: color-mix(in srgb, var(--muted) 3%, transparent);
 }
 .vc-group > * {
   pointer-events: auto; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; padding: 2px 5px; font: 11px/16px var(--mono); border: 0;
-  background: var(--surface); color: var(--muted);
+  white-space: nowrap; padding: 2px 5px; font: 550 11px/17px var(--mono); border: 0;
+  color: inherit; background: transparent;
 }
-.vc-conditional {
-  display: grid; border: 1px solid var(--wire); overflow: hidden;
-}
+.vc-group[data-kind=call] { border-color: var(--edge); color: var(--then); }
+.vc-group > button { width: 100%; background: var(--gate); }
+.vc-group > span { text-align: center; }
+.vc-conditional { display: grid; border: 1px solid var(--border); overflow: hidden; }
 .vc-conditional .vc-arm {
-  color: var(--green); min-width: 0; padding: 0; pointer-events: none;
+  color: var(--then); min-width: 0; padding: 0; pointer-events: none;
   background: color-mix(in srgb, currentColor 4%, transparent);
 }
-.vc-arm + .vc-arm { color: var(--amber); border-left: 1px dashed var(--wire); }
+.vc-arm + .vc-arm { color: var(--else); border-left: 1px dashed var(--wire); }
 .vc-arm span {
-  display: block; padding: 3px 7px; font-weight: 600; pointer-events: auto;
-  background: color-mix(in srgb, currentColor 11%, var(--bg));
+  display: block; padding: 3px 7px; text-align: center; pointer-events: auto;
+  background: color-mix(in srgb, currentColor 10%, var(--bg));
   overflow: hidden; text-overflow: ellipsis;
 }
 .vc-info { color: var(--muted); min-height: 28px; padding: 6px 0; font-size: 12px; }
+.vc-path > .vc-info { font-family: var(--mono); }
 .vc-notes { color: var(--amber); background: var(--surface); border-radius: 6px; padding: 8px 12px; margin-top: 10px; }
 .vc-notes summary { cursor: pointer; }
 .vc-notes ul { margin: 6px 0 0; padding-left: 18px; }

@@ -2,6 +2,7 @@
 // multiplies counts and a branch adds them. Indexing uses the same arithmetic.
 function circuitPaths(nodes) {
   const counts = new Map();
+  const condition = label => label.replace(/^IsOne\((m\d+)\)$/, "$1 = 1");
   function count(seq) {
     if (!counts.has(seq)) {
       let size = 1n;
@@ -38,15 +39,16 @@ function circuitPaths(nodes) {
         if (allBranches && node.kind === "if") {
           // Walk each arm once. The shared continuation stays in this sequence.
           result.push({
-            ...node, then: visit(node.then, 0n, 1n), else: visit(node.else, 0n, 1n),
+            ...node, label: condition(node.label),
+            then: visit(node.then, 0n, 1n), else: visit(node.else, 0n, 1n),
           });
         } else if (node.kind === "if") {
           const split = count(node.then), yes = local < split;
           choices.push({
-            label: node.label, yes, other: index + ((yes ? split : 0n) - local) * step,
+            label: condition(node.label), yes, other: index + ((yes ? split : 0n) - local) * step,
           });
           result.push({
-            kind: "branch", name: (yes ? "If " : "Else ") + node.label,
+            kind: "branch", name: (yes ? "If " : "Else ") + condition(node.label),
             body: visit(yes ? node.then : node.else, yes ? local : local - split, step),
           });
         } else if (node.kind === "call") {
@@ -94,12 +96,18 @@ function renderCircuit(root, data) {
     return el;
   }
   const tools = add(root, "div", "vc-toolbar");
+  const summary = wires.length + (wires.length === 1 ? " wire" : " wires");
+  const hint = add(tools, "span", "vc-info", summary);
+  if (paths.count > 1n) {
+    const count = paths.count.toLocaleString("en-US");
+    hint.textContent += " · " + (count.length > 16 ? "Many" : count) + " paths";
+    hint.title = count + " structural paths. Conditions may rule out some paths.";
+  }
   const mode = button(tools, "vc-mode", "", () => {
     allBranches = !allBranches;
     go(current);
   });
   mode.hidden = paths.count === 1n;
-  const hint = add(tools, "span", "vc-info", "Each if/else block takes one branch.");
   const stepper = add(tools, "div", "vc-stepper");
   const page = () => compare && !allBranches ? 4n : 1n;
   const prev = button(stepper, "", "←", () => go(current - page()));
@@ -138,7 +146,7 @@ function renderCircuit(root, data) {
   function go(n) {
     current = n < 0n ? 0n : n >= paths.count ? paths.count - 1n : n;
     mode.textContent = allBranches ? "Explore paths" : "All branches";
-    hint.hidden = !allBranches;
+    hint.hidden = !allBranches && paths.count > 1n;
     caveat.hidden = multi.hidden = stepper.hidden = allBranches || paths.count === 1n;
     field.value = String(current + 1n);
     prev.disabled = current === 0n;
@@ -176,7 +184,7 @@ function renderCircuit(root, data) {
       if (columns.length === start) columns.push({ gates: [], width: 70 });
       // Reserve header space even for an empty arm or a long condition.
       const width = columns.slice(start).reduce((sum, c) => sum + c.width, 0);
-      columns[start].width += Math.max(0, Math.min(260, 36 + 7 * label.length) - width);
+      columns[start].width += Math.max(0, Math.min(260, 30 + 7 * label.length) - width);
       barrier = true;
       return { start, label };
     }
@@ -219,7 +227,7 @@ function renderCircuit(root, data) {
           if (start < columns.length) {
             if (columns.length === start + 1)
               columns[start].width = Math.max(columns[start].width, Math.min(174, 26 + 7 * node.name.length));
-            groups.push({ start, end: columns.length, level, name: node.name, toggle });
+            groups.push({ start, end: columns.length, level, name: node.name, toggle, kind: node.kind });
           }
           barrier = true;
           continue;
@@ -235,7 +243,8 @@ function renderCircuit(root, data) {
         span.forEach(i => column.used.add(i));
         const param = node.result || node.params?.join(", ") || "";
         const length = Math.max(node.name.length + (call ? 3 : 0), param.length);
-        const width = Math.min(158, Math.max(36, length * 8 + 14));
+        const width = node.result ? 38 + param.length * 7 :
+          Math.min(158, Math.max(36, length * 8 + 16));
         column.width = Math.max(column.width, width + 24);
         column.gates.push({ node, width, param, low, high, toggle });
         barrier = call;
@@ -246,18 +255,20 @@ function renderCircuit(root, data) {
     const board = add(scroll, "div", "vc-board");
     const details = add(row, "div", "vc-info");
     details.setAttribute("aria-live", "polite");
-    const pitch = 54, top = 38 + depth * 24;
+    const pitch = 56, top = 38 + depth * 26;
     const y = i => top + i * pitch;
-    const offset = Math.max(56, ...wires.map(w => Math.min(w.length, 24) * 8 + 26));
+    const offset = Math.max(60, ...wires.map(w => Math.min(w.length, 24) * 8 + 40));
     const x = [offset];
     for (const c of columns) x.push(x.at(-1) + c.width);
     board.style.width = x.at(-1) + 20 + "px";
     board.style.height = y(Math.max(0, wires.length - 1)) + 38 + "px";
-    wires.forEach((w,i) => {
+    const lines = wires.map((w,i) => {
       const line = add(board, "div", "vc-wire");
       line.style.top = y(i) + "px";
+      line.style.setProperty("--position", i / Math.max(1, wires.length - 1));
       const text = add(line, "span", "", w.length > 24 ? w.slice(0, 22) + "…" : w);
       text.title = w;
+      return line;
     });
     if (!columns.length) {
       add(row, "div", "vc-info", "No resolved gates on this path.");
@@ -265,10 +276,10 @@ function renderCircuit(root, data) {
     }
     // Read left to right, with each frame before any frames inside it.
     groups.sort((a, b) => a.start - b.start || a.level - b.level);
-    for (const {start, end, level, name, toggle, yes, no} of groups) {
+    for (const {start, end, level, name, toggle, yes, no, kind} of groups) {
       const box = add(board, "div", "vc-group");
       const pad = 3 + Math.min(level * 2, 7);
-      box.style.cssText = `left:${x[start]+pad}px;width:${x[end]-x[start]-2*pad}px;top:${8+level*24}px;bottom:${6+pad}px`;
+      box.style.cssText = `left:${x[start]+pad}px;width:${x[end]-x[start]-2*pad}px;top:${10+level*26}px;bottom:${6+pad}px`;
       if (yes) {
         box.classList.add("vc-conditional");
         box.setAttribute("role", "group");
@@ -280,39 +291,82 @@ function renderCircuit(root, data) {
         }
         continue;
       }
+      box.dataset.kind = kind;
       const title = toggle ? button(box, "", "− " + name, toggle) : add(box, "span", "", name);
       title.title = name;
     }
     const short = s => s.length > 17 ? s.slice(0, 16) + "…" : s;
+    let pinned, selected;
+    function highlight(gate) {
+      for (const line of lines) line.classList.remove("active");
+      if (gate) for (const wire of gate.wires) lines[wire].classList.add("active");
+    }
     columns.forEach(({gates,width}, i) => {
       const mid = x[i] + width / 2;
       for (const {node, width, param, low, high, toggle} of gates) {
         const {name, wires: operands} = node;
         const info = name + (param ? " (" + param + ")" : "") + " · " + operands.map(j => wires[j]).join(", ");
-        const swap = name === "Swap";
+        const swap = !toggle && name === "Swap";
         const target = operands.at(-1);
         if (!toggle && operands.length > 1) {
           const line = add(board, "div", "vc-connection");
           line.style.cssText = `left:${mid-1}px;top:${y(low)}px;height:${y(high)-y(low)}px`;
-          for (const wire of operands.slice(0, -1)) {
-            const dot = add(board, "span", swap ? "vc-cross" : "vc-dot", swap ? "×" : "");
-            dot.style.cssText = `left:${mid}px;top:${y(wire)}px`;
-          }
         }
         const gate = button(board, "vc-gate", "", toggle || (() => {
-          board.querySelector(".chosen")?.classList.remove("chosen");
-          gate.classList.add("chosen");
-          details.textContent = info;
+          // Repeated loop iterations can share an IR node, but not a button.
+          selected?.setAttribute("aria-pressed", "false");
+          selected = selected === gate ? null : gate;
+          pinned = selected && node;
+          gate.setAttribute("aria-pressed", String(!!pinned));
+          details.textContent = pinned ? info : "";
+          highlight(pinned);
         }));
-        gate.title = info;
-        gate.setAttribute("aria-label", info);
+        gate.onmouseenter = gate.onfocus = () => highlight(node);
+        gate.onmouseleave = gate.onblur = () => highlight(pinned);
+        gate.title = toggle ? "Expand " + info : info;
+        if (!toggle) gate.setAttribute("aria-pressed", "false");
+        gate.setAttribute("aria-label", gate.title);
         gate.dataset.gate = name;
         gate.classList.toggle("call", !!toggle);
-        gate.classList.toggle("readout", name === "Measure" || name === "Reset");
+        gate.classList.toggle("readout", !!node.result);
         const height = toggle ? y(high) - y(low) + 36 : 36;
         gate.style.cssText = `left:${mid-width/2}px;top:${y(toggle ? low : target)-18}px;width:${width}px;height:${height}px`;
-        add(gate, "span", "", swap ? "×" : short(name.replace(/^C+(?=[XYZ]$)/, "")));
-        if (param) add(gate, "small", "", short(param));
+        if (!toggle) {
+          // Both ends of a multi-wire gate share one click and focus target.
+          for (const wire of operands.slice(0, -1)) {
+            const dot = add(gate, "span", swap ? "vc-cross" : "vc-dot");
+            dot.style.top = `calc(50% + ${y(wire)-y(target)}px)`;
+          }
+        }
+        if (toggle) {
+          // Leave untouched wires visible when a call skips a register.
+          gate.classList.toggle("sparse", operands.length < high - low + 1);
+          for (const wire of operands) {
+            const pin = add(gate, "span", "vc-pin");
+            pin.style.top = 17 + (wire - low) * pitch + "px";
+          }
+          add(gate, "span", "vc-call-name", short(name));
+        } else if (node.result) {
+          const meter = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          meter.setAttribute("viewBox", "0 0 24 24");
+          meter.setAttribute("aria-hidden", "true");
+          for (const d of ["M3 17a9 9 0 0 1 18 0", "M12 17l6-12"]) {
+            const path = document.createElementNS(meter.namespaceURI, "path");
+            path.setAttribute("d", d);
+            meter.append(path);
+          }
+          gate.append(meter);
+          add(gate, "small", "", param);
+        } else if (swap || name === "CX" || name === "CZ" || name === "CCZ") {
+          add(gate, "span", swap ? "vc-cross" : name === "CX" ? "vc-target" : "vc-phase");
+        } else {
+          const label = add(gate, "span", "vc-symbol");
+          if (/^R[xyz]$/.test(name)) {
+            label.textContent = "R";
+            add(label, "sub", "", name[1]);
+          } else label.textContent = name === "CY" ? "Y" : short(name.replace(/^Sqrt([XY])/, "√$1"));
+          if (param) add(gate, "small", "", short(param));
+        }
       }
     });
     if (!allBranches && paths.count > 1n && notes.size) add(row, "div", "vc-notes", Array.from(notes).join(" · "));
