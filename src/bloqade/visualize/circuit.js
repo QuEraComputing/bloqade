@@ -22,7 +22,7 @@ function circuitPaths(nodes) {
     return counts.get(seq);
   }
 
-  function select(index) {
+  function select(index, allBranches) {
     const choices = [];
     let call = 0;
     // stride counts suffixes outside this sequence. Changing a decision
@@ -35,7 +35,12 @@ function circuitPaths(nodes) {
         let local = rank / rest;
         rank %= rest;
         const step = rest * stride;
-        if (node.kind === "if") {
+        if (allBranches && node.kind === "if") {
+          // Walk each arm once. The shared continuation stays in this sequence.
+          result.push({
+            ...node, then: visit(node.then, 0n, 1n), else: visit(node.else, 0n, 1n),
+          });
+        } else if (node.kind === "if") {
           const split = count(node.then), yes = local < split;
           choices.push({
             label: node.label, yes, other: index + ((yes ? split : 0n) - local) * step,
@@ -45,7 +50,10 @@ function circuitPaths(nodes) {
             body: visit(yes ? node.then : node.else, yes ? local : local - split, step),
           });
         } else if (node.kind === "call") {
-          result.push({ ...node, callId: call++, body: visit(node.body, local, step) });
+          result.push({
+            ...node, callId: call++, conditional: counts.get(node) > 1n,
+            body: visit(node.body, local, step),
+          });
         } else if (node.kind === "loop") {
           let tail = counts.get(node);
           const times = node.iterations?.length ?? node.count ?? 1;
@@ -70,7 +78,8 @@ function circuitPaths(nodes) {
 function renderCircuit(root, data) {
   const paths = circuitPaths(data.nodes);
   const { wires } = data;
-  let current = 0n, compare = false, expanded = false;
+  let current = 0n, compare = false, expanded = null;
+  let allBranches = paths.count > 1n;
   const overrides = new Set();
   function add(parent, tag, cls, text) {
     const el = document.createElement(tag);
@@ -85,8 +94,14 @@ function renderCircuit(root, data) {
     return el;
   }
   const tools = add(root, "div", "vc-toolbar");
+  const mode = button(tools, "vc-mode", "", () => {
+    allBranches = !allBranches;
+    go(current);
+  });
+  mode.hidden = paths.count === 1n;
+  const hint = add(tools, "span", "vc-info", "Each if/else block takes one branch.");
   const stepper = add(tools, "div", "vc-stepper");
-  const page = () => compare ? 4n : 1n;
+  const page = () => compare && !allBranches ? 4n : 1n;
   const prev = button(stepper, "", "←", () => go(current - page()));
   prev.setAttribute("aria-label", "Previous path");
   const label = add(stepper, "label", "", "Path ");
@@ -99,17 +114,14 @@ function renderCircuit(root, data) {
   add(stepper, "span", "", "of " + paths.count);
   const next = button(stepper, "", "→", () => go(current + page()));
   next.setAttribute("aria-label", "Next path");
-  const multi = button(tools, "", "Compare paths", () => {
+  const multi = button(tools, "vc-compare", "Compare paths", () => {
     compare = !compare;
     go(current);
   });
-  if (paths.count === 1n) {
-    multi.hidden = stepper.hidden = true;
-  } else {
-    add(root, "div", "vc-info", "Structural alternatives. Conditions may rule out some paths.");
-  }
-  const calls = button(tools, "", "Expand calls", () => {
-    expanded = !expanded;
+  const caveat = add(root, "div", "vc-info", "Structural alternatives. Conditions may rule out some paths.");
+  let canExpand;
+  const calls = button(tools, "vc-calls", "Expand calls", () => {
+    expanded = canExpand;
     overrides.clear();
     go(current);
   });
@@ -125,18 +137,23 @@ function renderCircuit(root, data) {
 
   function go(n) {
     current = n < 0n ? 0n : n >= paths.count ? paths.count - 1n : n;
+    mode.textContent = allBranches ? "Explore paths" : "All branches";
+    hint.hidden = !allBranches;
+    caveat.hidden = multi.hidden = stepper.hidden = allBranches || paths.count === 1n;
     field.value = String(current + 1n);
     prev.disabled = current === 0n;
     next.disabled = current + page() >= paths.count;
     multi.setAttribute("aria-pressed", String(compare));
-    calls.textContent = expanded ? "Collapse calls" : "Expand calls";
+    canExpand = false;
     calls.hidden = true;
     panel.replaceChildren();
-    for (let i = current; i < paths.count && i < current + page(); i++) draw(i);
+    if (allBranches) draw(0n);
+    else for (let i = current; i < paths.count && i < current + page(); i++) draw(i);
+    calls.textContent = canExpand ? "Expand calls" : "Collapse calls";
   }
 
   function draw(index) {
-    const { choices, items } = paths.select(index);
+    const { choices, items } = paths.select(index, allBranches);
     const row = add(panel, "article", "vc-path");
     if (choices.length) {
       const conditions = add(row, "div", "vc-decisions");
@@ -150,6 +167,19 @@ function renderCircuit(root, data) {
     const notes = new Set();
     const columns = [], groups = [];
     let depth = 0, barrier = true;
+    function arm(body, label, level) {
+      const start = columns.length;
+      barrier = true;
+      layout(body, level + 1);
+      if (!body.length) label += " · idle";
+      else if (columns.length === start || body.some(n => n.kind === "note")) label += " · partial";
+      if (columns.length === start) columns.push({ gates: [], width: 70 });
+      // Reserve header space even for an empty arm or a long condition.
+      const width = columns.slice(start).reduce((sum, c) => sum + c.width, 0);
+      columns[start].width += Math.max(0, Math.min(260, 36 + 7 * label.length) - width);
+      barrier = true;
+      return { start, label };
+    }
     // Adjacent gates can share a layer only when their complete drawing
     // spans are disjoint. Never reorder through a measurement or a call.
     function layout(seq, level) {
@@ -159,20 +189,29 @@ function renderCircuit(root, data) {
           barrier = true;
           continue;
         }
+        if (node.kind === "if") {
+          depth = Math.max(depth, level + 1);
+          const yes = arm(node.then, "If " + node.label, level);
+          const no = arm(node.else, "Else", level);
+          groups.push({ start: yes.start, end: columns.length, level, yes, no });
+          continue;
+        }
         const call = node.kind === "call";
-        let key, toggle;
-        if (call) {
+        let open, toggle;
+        if (call && node.wires.length) {
           calls.hidden = false;
-          key = index + ":" + node.callId;
+          const key = (allBranches ? "all" : index) + ":" + node.callId;
+          open = (expanded ?? (allBranches && node.conditional)) !== overrides.has(key);
+          if (!open) canExpand = true;
           toggle = () => {
             if (overrides.has(key)) overrides.delete(key);
             else overrides.add(key);
             const left = row.querySelector(".vc-scroll").scrollLeft;
             go(current);
-            panel.children[Number(index-current)].querySelector(".vc-scroll").scrollLeft = left;
+            panel.children[allBranches ? 0 : Number(index-current)].querySelector(".vc-scroll").scrollLeft = left;
           };
         }
-        if (node.kind === "loop" || node.kind === "branch" || (call && (expanded !== overrides.has(key)))) {
+        if (node.kind === "loop" || node.kind === "branch" || (call && (open || !node.wires.length))) {
           barrier = true;
           const start = columns.length;
           depth = Math.max(depth, level + 1);
@@ -224,10 +263,23 @@ function renderCircuit(root, data) {
       add(row, "div", "vc-info", "No resolved gates on this path.");
       if (!wires.length) scroll.hidden = true;
     }
-    for (const {start, end, level, name, toggle} of groups.reverse()) {
+    // Read left to right, with each frame before any frames inside it.
+    groups.sort((a, b) => a.start - b.start || a.level - b.level);
+    for (const {start, end, level, name, toggle, yes, no} of groups) {
       const box = add(board, "div", "vc-group");
       const pad = 3 + Math.min(level * 2, 7);
-      box.style.cssText = `left:${x[start]+pad}px;width:${x[end]-x[start]-2*pad}px;top:${8+level*24}px;bottom:${6+level*2}px`;
+      box.style.cssText = `left:${x[start]+pad}px;width:${x[end]-x[start]-2*pad}px;top:${8+level*24}px;bottom:${6+pad}px`;
+      if (yes) {
+        box.classList.add("vc-conditional");
+        box.setAttribute("role", "group");
+        box.setAttribute("aria-label", yes.label + " or " + no.label);
+        box.style.gridTemplateColumns = `${x[no.start]-x[start]-pad-1}px 1fr`;
+        for (const {label} of [yes, no]) {
+          const side = add(box, "div", "vc-arm");
+          add(side, "span", "", label).title = label;
+        }
+        continue;
+      }
       const title = toggle ? button(box, "", "− " + name, toggle) : add(box, "span", "", name);
       title.title = name;
     }
@@ -263,7 +315,7 @@ function renderCircuit(root, data) {
         if (param) add(gate, "small", "", short(param));
       }
     });
-    if (paths.count > 1n && notes.size) add(row, "div", "vc-notes", Array.from(notes).join(" · "));
+    if (!allBranches && paths.count > 1n && notes.size) add(row, "div", "vc-notes", Array.from(notes).join(" · "));
   }
   go(0n);
 }

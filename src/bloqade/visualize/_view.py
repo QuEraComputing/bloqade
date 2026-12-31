@@ -99,7 +99,9 @@ def draw(method: ir.Method) -> KernelView:
 def circuit(method: ir.Method) -> KernelView:
     """Draw a SQuIN or native gate kernel from its current IR.
 
-    Browse structural branch alternatives one at a time. They may be infeasible.
+    Each conditional shows both arms on the same wires. Calls containing a
+    conditional start expanded. Choose Explore paths to isolate or compare
+    structural alternatives. Some paths may be infeasible.
     Loops with unknown trip counts show one illustrative body. Unsupported
     effects and incomplete structure are reported in the diagram.
     Known loops repeat with iteration-specific wire bindings. An unknown

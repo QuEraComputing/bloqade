@@ -32,6 +32,7 @@ button[aria-pressed=true], button:enabled:hover { color: var(--accent); backgrou
 button:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
 nav button { color: var(--muted); border: 0; font-weight: 600; }
 .vc-toolbar { margin: 14px 0; }
+.vc-toolbar .vc-info { margin-right: auto; }
 .vc-stepper { margin-right: auto; color: var(--muted); font-size: 12px; }
 .vc-stepper input { width: 5em; font-family: var(--mono); text-align: right; color: var(--fg); }
 .vc-stepper span, .vc-notes, .vc-info { overflow-wrap: anywhere; }
@@ -74,6 +75,19 @@ nav button { color: var(--muted); border: 0; font-weight: 600; }
   pointer-events: auto; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; padding: 2px 5px; font: 11px/16px var(--mono); border: 0;
   background: var(--surface); color: var(--muted);
+}
+.vc-conditional {
+  display: grid; border: 1px solid var(--wire); overflow: hidden;
+}
+.vc-conditional .vc-arm {
+  color: var(--green); min-width: 0; padding: 0; pointer-events: none;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.vc-arm + .vc-arm { color: var(--amber); border-left: 1px dashed var(--wire); }
+.vc-arm span {
+  display: block; padding: 3px 7px; font-weight: 600; pointer-events: auto;
+  background: color-mix(in srgb, currentColor 11%, var(--bg));
+  overflow: hidden; text-overflow: ellipsis;
 }
 .vc-info { color: var(--muted); min-height: 28px; padding: 6px 0; font-size: 12px; }
 .vc-notes { color: var(--amber); background: var(--surface); border-radius: 6px; padding: 8px 12px; margin-top: 10px; }

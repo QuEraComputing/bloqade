@@ -57,10 +57,11 @@ view.save("feedback.html")
 view  # Display in a trusted notebook
 ```
 
-![A measurement controls the X gate on the second qubit, followed by two loop iterations.](docs/kernel-feedback.png)
+![A measurement selects X or Z in one conditional block, followed by two loop iterations.](docs/kernel-feedback.png)
 
-Click a condition to switch branches, expand a subroutine, or select an IR
-statement to inspect its operands and uses. To open only one view, use
+Each conditional shows its two alternatives on the same wires. Choose
+**Explore paths** to follow one branch at a time, or switch to **IR** and
+select a statement to inspect its operands and uses. To open only one view, use
 `visualize.circuit(feedback)` or `visualize.pretty_print(feedback)`.
 Standalone HTML files include program details and constants. Review the
 contents before sharing them.

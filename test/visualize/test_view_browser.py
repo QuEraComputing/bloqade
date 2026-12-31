@@ -4,6 +4,7 @@ import os
 import subprocess
 
 import pytest
+from bloqade.types import Qubit
 
 from bloqade import squin, visualize
 
@@ -58,6 +59,19 @@ def test_circuit_and_ir_navigation(tmp_path):
         visualize.draw(feedback),
         """
         check(find('.vc-stepper').textContent.includes('of 8'), 'path product');
+        check(find('.vc-stepper').hidden && all('.vc-path').length === 1, 'one circuit');
+        const blocks = all('.vc-conditional');
+        check(blocks.length === 3, 'feedback and both loop iterations');
+        const [yes, no] = blocks[0].querySelectorAll('.vc-arm');
+        check(yes.textContent.includes('m0') && no.textContent === 'Else', 'condition');
+        const x = find('[data-gate="X"]'), z = find('[data-gate="Z"]');
+        const inside = (gate, arm) => {
+          const g = gate.getBoundingClientRect(), a = arm.getBoundingClientRect();
+          return a.left < g.left && g.right < a.right && a.top < g.top && g.bottom < a.bottom;
+        };
+        check(inside(x, yes) && inside(z, no) && x.offsetTop === z.offsetTop, 'same wire');
+        check(blocks[1].textContent.includes('Else · idle'), 'empty else');
+        check(all('[data-gate="Measure"]').length === 4, 'shared readout once');
         check(all('.vc-dot').length === 2, 'two iterations of controlled gates');
         find('.vc-gate.call').click();
         check(!find('.vc-gate.call') && all('.vc-dot').length === 3, 'unfold call');
@@ -66,12 +80,14 @@ def test_circuit_and_ir_navigation(tmp_path):
         check(gates[3].offsetLeft > gates[2].offsetLeft, 'feedback follows readout');
         gates[2].click();
         check(find('.vc-path .vc-info').textContent.includes('m0'), 'result');
+        find('.vc-mode').click();
+        check(!find('.vc-stepper').hidden && !find('[data-gate="Z"]'), 'one path');
         find('.vc-decision').click();
         check(find('.vc-stepper input').value === '5' && find('[data-gate="Z"]'), 'else arm');
         find('[aria-label="Next path"]').click();
         check(find('.vc-stepper input').value === '6', 'next path');
         find('[aria-label="Previous path"]').click();
-        all('.vc-toolbar > button')[0].click();
+        find('.vc-compare').click();
         check(all('.vc-path').length === 4, 'compare four paths');
         all('nav button')[1].click();
         const invoke = all('.ir-name').find(b => b.textContent === 'func.invoke');
@@ -86,6 +102,10 @@ def test_circuit_and_ir_navigation(tmp_path):
         check(invoke.checkVisibility(), 'expand all');
         all('nav button')[0].click();
         check(all('.vc-path').length === 4 && find('.vc-path').checkVisibility(), 'preserve view');
+        find('.vc-mode').click();
+        check(all('.vc-path').length === 1 && all('.vc-conditional').length === 3, 'overview');
+        find('.vc-mode').click();
+        check(find('.vc-stepper input').value === '5', 'resume path');
         """,
     )
 
@@ -104,11 +124,73 @@ def test_jump_to_last_path_without_building_all_the_others(tmp_path):
         tmp_path,
         visualize.circuit(many),
         """
+        check(all('.vc-conditional').length === 60, 'one block per iteration');
+        for (const gate of ['X', 'Z', 'Measure'])
+          check(all('[data-gate="' + gate + '"]').length === 60, 'linear gate count');
+        find('.vc-mode').click();
         const input = find('.vc-stepper input');
         input.value = String(2n ** 60n);
         input.dispatchEvent(new Event('change'));
         check(input.value === '1152921504606846976', 'exact rank');
         check(all('[data-gate="Z"]').length === 60, 'all else arms');
         check(all('.vc-path').length === 1, 'only one diagram mounted');
+        """,
+    )
+
+
+def test_nested_conditionals_in_repeated_calls(tmp_path):
+    @squin.kernel
+    def choose(q: Qubit, a: bool, b: bool):
+        if a:
+            if b:
+                squin.x(q)
+            else:
+                squin.z(q)
+        else:
+            squin.h(q)
+
+    @squin.kernel
+    def repeated(a: bool, b: bool):
+        q = squin.qalloc(1)
+        for _ in range(2):
+            choose(q[0], a, b)
+
+    probe(
+        tmp_path,
+        visualize.circuit(repeated),
+        """
+        const blocks = all('.vc-conditional');
+        check(blocks.length === 4, 'open calls containing branches');
+        const outer = blocks[0].querySelector('.vc-arm').getBoundingClientRect();
+        const inner = blocks[1].getBoundingClientRect();
+        check(inner.top >= outer.top + 22 && inner.right <= outer.right, 'nested inside if');
+        find('.vc-group button').click();
+        check(all('.vc-conditional').length === 2, 'collapse one occurrence');
+        find('.vc-gate.call').click();
+        check(all('.vc-conditional').length === 4, 'expand one occurrence');
+        find('.vc-calls').click();
+        check(all('.vc-gate.call').length === 2, 'collapse both calls');
+        """,
+    )
+
+
+def test_unresolved_branch_is_not_idle(tmp_path):
+    @squin.kernel
+    def noise(q: Qubit, flag: bool):
+        if flag:
+            squin.depolarize(0.1, q)
+
+    @squin.kernel
+    def caller(q: Qubit, flag: bool):
+        noise(q, flag)
+
+    probe(
+        tmp_path,
+        visualize.circuit(caller),
+        """
+        const [yes, no] = all('.vc-arm');
+        check(yes.textContent.includes('partial') && no.textContent.includes('idle'),
+              'unresolved operation vs empty branch');
+        check(find('.vc-notes').textContent.includes('Depolarize'), 'reason');
         """,
     )
