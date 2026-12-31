@@ -25,5 +25,8 @@ doc-build FLAGS="":
 # ``{plot_id}`` token is inside a JavaScript string literal, so it is valid
 # before Plotly substitutes the concrete div ID during HTML generation.
 check-visualization-js:
+    node --check src/bloqade/visualize/circuit.js
+    node --check src/bloqade/visualize/ir.js
+    node --check src/bloqade/visualize/view.js
     node --check src/bloqade/gemini/visualize/_arch_interactive.js
     node --test test/gemini/visualize/test_arch_interactive.cjs
