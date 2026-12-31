@@ -1,6 +1,7 @@
 import json
 
 from kirin import ir, types
+from kirin.dialects import py
 from kirin.prelude import basic_no_opt, structural_no_opt
 
 from bloqade.visualize._ir import describe_ir
@@ -56,6 +57,82 @@ def test_branch_targets_match_real_blocks():
     for target in branch["successors"]:
         assert nodes[target]["kind"] == "Block"
         assert target in nodes["r0"]["children"]
+
+
+@structural_no_opt
+def pending(x: int):
+    _temp = x + x
+    return x
+
+
+def test_repeated_uses_survive_detach_and_disappear_on_delete():
+    method = pending.similar()
+    block = method.callable_region.blocks[0]
+    temp = block.stmts.at(0).results[0]
+    add = py.Add(temp, temp)
+
+    def inspect():
+        data = describe_ir(method)
+        index = data["nodes"]["s1"]["outputs"][0]
+        return data, data["values"][index]
+
+    before, value = inspect()
+    assert before["detached"] == ["d0"]
+    assert value["users"] == []
+    assert value["detachedUsers"] == [("d0", 0), ("d0", 1)]
+    assert len(temp.uses) == 2 and add.parent_block is None
+    assert before["nodes"]["b0"]["children"] == ["s1", "s2"]
+    add.insert_before(block.stmts.at(-1))
+    attached, value = inspect()
+    assert attached["detached"] == []
+    assert value["users"] == [("s2", 0), ("s2", 1)]
+    assert "detachedUsers" not in value
+    add.detach()
+    assert inspect()[0] == before
+    add.delete()
+    after, value = inspect()
+    assert after["detached"] == []
+    assert value["users"] == []
+    assert "detachedUsers" not in value
+    method.verify()
+
+
+def test_operand_can_point_to_a_detached_producer_or_a_deleted_value():
+    method = pending.similar()
+    block = method.callable_region.blocks[0]
+    first = block.stmts.at(0)
+    consumer = py.Add(first.results[0], first.results[0])
+    consumer.insert_before(block.stmts.at(-1))
+    first.detach()
+    data = describe_ir(method)
+    (producer,) = data["detached"]
+    (result,) = data["nodes"][producer]["outputs"]
+    assert data["nodes"]["s1"]["args"] == [result, result]
+    assert data["values"][result]["users"] == [("s1", 0), ("s1", 1)]
+    first.delete(safe=False)
+    data = describe_ir(method)
+    assert not data["detached"]
+    assert all(data["values"][v]["deleted"] for v in data["nodes"]["s1"]["args"])
+
+
+def test_detached_snapshot_stops_at_one_link_and_counts_outside_uses():
+    method = pending.similar()
+    block = method.callable_region.blocks[0]
+    value = block.stmts.at(0).results[0]
+    external = py.Constant(123456789)
+    partial = py.Add(value, external.result)
+    other = py.Add(value, value)
+    other.attributes["private"] = ir.PyAttr("unrelated data")
+    ir.Block(stmts=[other])
+    py.Add(partial.result, partial.result)
+    data = describe_ir(method)
+    (key,) = data["detached"]
+    row = data["nodes"][key]
+    assert row["args"][1] is None
+    assert data["values"][row["args"][0]]["outsideUses"] == 2
+    assert data["values"][row["outputs"][0]]["outsideUses"] == 2
+    assert "unrelated data" not in json.dumps(data)
+    assert "123456789" not in json.dumps(data)
 
 
 def test_snapshot_does_not_format_arbitrary_objects():

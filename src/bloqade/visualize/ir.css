@@ -52,3 +52,5 @@
 }
 .ir-key, .ir-muted { color: var(--muted); }
 .ir-detail { color: var(--fg); }
+.ir-detached { border-top: 1px dashed var(--border); margin-top: 10px; padding: 10px 8px 4px; }
+.ir-warning, .ir-detached { color: var(--amber); font-weight: 600; }

@@ -46,11 +46,16 @@ def _label(value: object) -> str:
     return f"<{type(value).__name__}>"
 
 
+def _operation(op: ir.Statement) -> str:
+    name = getattr(op, "name", type(op).__name__)
+    return f"{op.dialect.name}.{name}" if op.dialect else name
+
+
 def describe_ir(method: ir.Method) -> dict[str, Any]:
     """Snapshot the ownership tree and cross-links using local, stable IDs.
 
-    Only uses within the current method are included. Referenced methods are
-    named rather than traversed. No inference, verification or passes run.
+    Include detached operations one SSA link away. Do not walk into other
+    methods, follow arbitrary use chains, run passes or modify the method.
     """
     statements = {op: f"s{i}" for i, op in enumerate(method.code.walk())}
     blocks = {
@@ -70,11 +75,10 @@ def describe_ir(method: ir.Method) -> dict[str, Any]:
         return values.setdefault(value, len(values))
 
     for op, key in statements.items():
-        name = getattr(op, "name", type(op).__name__)
         children: list[str] = []
         row = nodes[key] = {
             "kind": "Statement",
-            "name": f"{op.dialect.name}.{name}" if op.dialect else name,
+            "name": _operation(op),
             "args": [ref(arg) for arg in op.args],
             "outputs": [ref(result) for result in op.results],
             "attributes": {k: _label(v) for k, v in op.attributes.items()},
@@ -111,6 +115,37 @@ def describe_ir(method: ir.Method) -> dict[str, Any]:
                     "children": [statements[s] for s in block.stmts],
                 }
 
+    # A detached statement still consumes its operands, and its results can
+    # still be inputs in the method. Keep these statements outside the tree.
+    detached: dict[ir.Statement, str] = {}
+
+    def include(op: ir.Statement) -> None:
+        if op not in statements and op.parent_block is None:
+            detached.setdefault(op, f"d{len(detached)}")
+
+    for value in values:
+        if isinstance(value, ir.ResultValue):
+            include(value.stmt)
+            if value.stmt not in statements:
+                continue
+        elif not isinstance(value, ir.BlockArgument) or value.block not in blocks:
+            continue
+        pending = (u for u in value.uses if u.stmt.parent_block is None)
+        for use in sorted(pending, key=lambda u: (u.index, _operation(u.stmt))):
+            include(use.stmt)
+
+    for op in detached:
+        for result in op.results:
+            ref(result)
+    for op, key in detached.items():
+        nodes[key] = {
+            "kind": "Statement",
+            "name": _operation(op),
+            "args": [values.get(arg) for arg in op.args],
+            "outputs": [values[result] for result in op.results],
+            "children": [],
+        }
+
     # SSA names can be reused across scopes. Show distinct labels at joins.
     seen: Counter[str] = Counter()
 
@@ -121,19 +156,32 @@ def describe_ir(method: ir.Method) -> dict[str, Any]:
         count = seen[value.name]
         return "%" + value.name + (f"#{count}" if count > 1 else "")
 
+    def describe_value(v: ir.SSAValue, index: int) -> dict[str, Any]:
+        users, pending = [], []
+        outside = 0
+        for use in v.uses:
+            if use.stmt in statements:
+                users.append((statements[use.stmt], use.index))
+            elif use.stmt in detached:
+                pending.append((detached[use.stmt], use.index))
+            else:
+                outside += 1
+        item: dict[str, Any] = {
+            "name": label(v, index),
+            "type": _label(v.type),
+            "users": sorted(users),
+        }
+        if pending:
+            item["detachedUsers"] = sorted(pending)
+        if outside:
+            item["outsideUses"] = outside
+        if isinstance(v, ir.DeletedSSAValue):
+            item["deleted"] = True
+        return item
+
     return {
         "name": method.sym_name or "<anonymous>",
         "nodes": nodes,
-        "values": [
-            {
-                "name": label(v, index),
-                "type": _label(v.type),
-                "users": sorted(
-                    (statements[u.stmt], u.index)
-                    for u in v.uses
-                    if u.stmt in statements
-                ),
-            }
-            for v, index in values.items()
-        ],
+        "detached": list(detached.values()),
+        "values": [describe_value(v, index) for v, index in values.items()],
     }

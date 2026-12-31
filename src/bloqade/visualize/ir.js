@@ -33,7 +33,9 @@ function renderIR(root, data) {
     return link;
   }
   function valueLink(index) {
+    if (index == null) return element("span", "ir-muted", "Outside snapshot");
     const value = values[index];
+    if (value.deleted) return element("span", "ir-warning", "Deleted SSA value");
     const owner = definitions.get(index);
     const link = button("ir-use", value.name, () => inspect(owner, true));
     link.disabled = !owner;
@@ -75,20 +77,34 @@ function renderIR(root, data) {
     for (let parent = owners.get(id); parent; parent = owners.get(parent)) {
       ancestry.unshift("›", reference(parent));
     }
-    field("Owner", "Method " + data.name, ...ancestry);
+    const owner = owners.get(id);
+    const detached = node.kind === "Statement" && !owner && id !== "s0";
+    if (node.kind === "Statement") {
+      field("State", id === "s0" ? "Method root" : detached ? "Detached" : "Attached");
+    }
+    if (!detached) field("Owner", "Method " + data.name, ...ancestry);
+    if (node.kind === "Statement") {
+      field("Parent block", owner ? reference(owner) : "None");
+    }
     if (node.line) field("Source", "Line " + node.line);
     if (node.previous) field("Previous", reference(node.previous));
     if (node.next) field("Next", reference(node.next));
     for (const source of predecessors.get(id) || []) field("Incoming", reference(source));
     node.successors?.forEach((b, i) => field("Target " + i, reference(b)));
-    node.args?.forEach((v, i) => field("Operand " + i, valueLink(v), values[v].type));
+    node.args?.forEach((v, i) => field("Operand " + i, valueLink(v), values[v]?.type || ""));
     node.outputs?.forEach((v, i) => {
-      const { name, type, users } = values[v];
+      const { name, type, users, detachedUsers = [], outsideUses = 0 } = values[v];
       field((node.kind === "Block" ? "Argument " : "Result ") + i, name, type);
-      const links = users.map(([user, slot]) =>
-        reference(user, user + " · " + nodes[user].name + " [" + slot + "]")
-      );
-      field("Uses", ...(links.length ? links : ["None"]));
+      const links = slots => slots.map(([user, slot]) =>
+        reference(user, user + " · " + nodes[user].name + " · operand " + slot));
+      field("Uses", users.length + " in method", ...links(users));
+      if (detachedUsers.length) {
+        field("Detached uses", String(detachedUsers.length), ...links(detachedUsers));
+      }
+      if (outsideUses) field("Other uses", outsideUses + " outside snapshot");
+      if (detachedUsers.length || outsideUses) {
+        field("SSA deletion", element("span", "ir-warning", "Blocked by recorded uses of " + name));
+      }
     });
     for (const [key, value] of Object.entries(node.attributes || {})) field(key, value);
     if (follow) {
@@ -156,6 +172,10 @@ function renderIR(root, data) {
     button("ir-action", "Expand all", () => expandAll(true)),
   );
   tree.append(branch("s0"));
+  if (data.detached?.length) {
+    tree.append(element("li", "ir-detached", "Detached statements · " + data.detached.length));
+    for (const id of data.detached) tree.append(branch(id));
+  }
   tree.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && current) {
       current.name.focus();

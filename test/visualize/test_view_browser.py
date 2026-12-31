@@ -5,9 +5,11 @@ import subprocess
 
 import pytest
 from bloqade.types import Qubit
+from kirin.dialects import py
 
 from bloqade import squin, visualize
 
+from .test_ir_view import pending
 from .test_kernel_views import feedback
 
 _browser = os.environ.get("BLOQADE_TEST_BROWSER")
@@ -106,6 +108,39 @@ def test_circuit_and_ir_navigation(tmp_path):
         check(all('.vc-path').length === 1 && all('.vc-conditional').length === 3, 'overview');
         find('.vc-mode').click();
         check(find('.vc-stepper input').value === '5', 'resume path');
+        """,
+    )
+
+
+def test_statement_lifecycle_and_operand_slot_navigation(tmp_path):
+    method = pending.similar()
+    first = method.callable_region.blocks[0].stmts.at(0)
+    temp = first.results[0]
+    py.Add(temp, temp)
+    probe(
+        tmp_path,
+        visualize.pretty_print(method),
+        """
+        const detail = key => all('.ir-inspector .ir-key')
+          .find(el => el.textContent === key)?.nextElementSibling;
+        find('[data-node=s0] .ir-name').click();
+        check(detail('State').textContent === 'Method root', 'root is not detached');
+        find('[data-node=s1] .ir-name').click();
+        check(detail('State').textContent === 'Attached', 'attached');
+        check(detail('Parent block').textContent === 'Block ^b0', 'actual parent');
+        check(detail('Uses').textContent === '0 in method', 'method scope');
+        const links = detail('Detached uses').querySelectorAll('button');
+        check(links.length === 2 && [...links].every((link, i) =>
+          link.textContent.endsWith('operand ' + i)), 'two slots of one detached user');
+        check(detail('SSA deletion').textContent.includes('Blocked'), 'recorded uses');
+        links[1].click();
+        check(detail('State').textContent === 'Detached' && !detail('Owner'), 'no owner');
+        check(detail('Parent block').textContent === 'None', 'no parent');
+        check(!detail('Previous') && !detail('Next'), 'no linked list neighbors');
+        check(detail('Operand 0').textContent === detail('Operand 1').textContent, 'alias');
+        check(detail('Result 0') && !detail('Detached uses'), 'independent result uses');
+        detail('Operand 0').querySelector('button').click();
+        check(detail('State').textContent === 'Attached', 'follow definition back');
         """,
     )
 

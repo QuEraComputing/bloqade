@@ -116,7 +116,11 @@ def pretty_print(method: ir.Method) -> KernelView:
     """Show an interactive ownership outline and SSA links for a Kirin method.
 
     All dialects use the same statement, region and block hierarchy. The
-    outline follows uses within this method. Calls name the callee without
-    expanding it. Unfamiliar attributes display their type names.
+    inspector shows the current parent block and recorded uses per operand
+    slot. Detached statements directly consuming or supplying a method value
+    appear separately. More distant uses are counted without expanding them.
+    A snapshot cannot show disconnected objects or distinguish a new statement
+    from one removed from a block. Calls name the callee without expanding it.
+    Unfamiliar attributes display their type names.
     """
     return _view(method, gates=False, outline=True)
