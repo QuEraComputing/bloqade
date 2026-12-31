@@ -24,6 +24,15 @@ def jumps(flag: bool, x: int):
     return x + 1
 
 
+@basic_no_opt
+def merge(flag: bool, x: int):
+    if flag:
+        y = x + 1
+    else:
+        y = x - 1
+    return y * 2
+
+
 def test_method_structure_and_cross_links():
     snapshot = describe_ir(nested)
     assert snapshot["name"] == "nested"
@@ -57,6 +66,62 @@ def test_branch_targets_match_real_blocks():
     for target in branch["successors"]:
         assert nodes[target]["kind"] == "Block"
         assert target in nodes["r0"]["children"]
+
+
+def test_branch_bindings_keep_operand_slots_separate_from_direct_uses():
+    data = describe_ir(merge)
+    nodes = data["nodes"]
+    entry, yes, no, join = (nodes[b] for b in nodes["r0"]["children"])
+    cond = entry["children"][-1]
+    # The same flag occupies three slots. Only the last two feed block arguments.
+    flag = entry["outputs"][1]
+    assert nodes[cond]["args"] == [flag, flag, flag]
+    yes_jump, no_jump = yes["children"][-1], no["children"][-1]
+    joined_flag, y = join["outputs"]
+    assert data["bindings"] == [
+        (cond, 1, yes["outputs"][0]),
+        (cond, 2, no["outputs"][0]),
+        (yes_jump, 0, joined_flag),
+        (yes_jump, 1, y),
+        (no_jump, 0, joined_flag),
+        (no_jump, 1, y),
+    ]
+    assert data["values"][y]["users"] == [(join["children"][1], 0)]
+
+
+def test_yields_bind_only_to_the_immediate_if_results():
+    @structural_no_opt
+    def two_ifs(a: bool, b: bool, x: int):
+        if a:
+            if b:
+                y = x + 1
+            else:
+                y = x - 1
+        else:
+            y = x
+        return y
+
+    data = describe_ir(two_ifs)
+    nodes = data["nodes"]
+    branches = [n for n in nodes.values() if n["name"] == "scf.if"]
+    assert len(branches) == 2
+    expected = []
+    for branch in branches:
+        for region in branch["children"]:
+            (block,) = nodes[region]["children"]
+            term = nodes[block]["children"][-1]
+            assert nodes[term]["name"] == "scf.yield"
+            expected.extend((term, i, v) for i, v in enumerate(branch["outputs"]))
+    assert sorted(data["bindings"]) == sorted(expected)
+
+
+def test_mismatched_block_arguments_leave_only_the_valid_arm_bound():
+    method = jumps.similar()
+    yes = method.callable_region.blocks[1]
+    yes.args.append_from(types.Int)
+    data = describe_ir(method)
+    cond = data["nodes"]["b0"]["children"][-1]
+    assert data["bindings"] == [(cond, 2, data["nodes"]["b2"]["outputs"][0])]
 
 
 @structural_no_opt

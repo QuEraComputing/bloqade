@@ -115,6 +115,12 @@ def circuit(method: ir.Method) -> KernelView:
 def pretty_print(method: ir.Method) -> KernelView:
     """Show an interactive ownership outline and SSA links for a Kirin method.
 
+    Select a value in the outline to trace its uses (solid arrows). Dashed
+    arrows show values forwarded to block arguments by Kirin branches or
+    yielded to an enclosing scf.if result. These bindings do not count as
+    additional uses. Other operations show only recorded SSA uses. Click a
+    count to visit the corresponding rows, or press Escape to clear the trace.
+
     All dialects use the same statement, region and block hierarchy. The
     inspector shows the current parent block and recorded uses per operand
     slot. Detached statements directly consuming or supplying a method value

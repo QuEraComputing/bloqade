@@ -54,3 +54,49 @@
 .ir-detail { color: var(--fg); }
 .ir-detached { border-top: 1px dashed var(--border); margin-top: 10px; padding: 10px 8px 4px; }
 .ir-warning, .ir-detached { color: var(--amber); font-weight: 600; }
+.ir-board { position: relative; }
+.ir-board.ir-tracing { padding-right: clamp(46px, 10vw, 88px); }
+.ir-edges {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; fill: var(--accent);
+}
+.ir-edges [data-kind=bind] { fill: var(--amber); }
+.ir-edges path.ir-edge { fill: none; stroke: var(--accent); stroke-width: 1.75; }
+.ir-edges .ir-edge[data-kind=bind] { stroke: var(--amber); stroke-dasharray: 4 3; }
+.ir-tree .ir-use[data-trace] {
+  background: var(--tint); color: var(--accent); box-shadow: 0 0 0 2px var(--tint);
+}
+.ir-tree .ir-use[data-trace=definition] {
+  background: var(--accent); color: var(--bg); box-shadow: 0 0 0 2px var(--accent);
+}
+.ir-tree .ir-use[data-trace=binding] {
+  color: var(--amber); --tint: color-mix(in srgb, var(--amber) 12%, var(--bg));
+}
+.ir-row:has(> [data-trace]) { background: color-mix(in srgb, var(--accent) 5%, var(--bg)); }
+.ir-row:has(> [data-trace=binding]) { background: color-mix(in srgb, var(--amber) 5%, var(--bg)); }
+.ir-row:has(> [data-trace=definition]) { background: var(--tint); }
+.ir-toggle, .ir-summary { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.ir-toggle { cursor: pointer; margin-right: 4px; }
+.ir-toggle input { margin: 0; accent-color: var(--accent); }
+.ir-summary {
+  position: sticky; top: 0; z-index: 1; flex-wrap: wrap;
+  padding: 4px 6px; margin-bottom: 6px; min-height: 34px; gap: 3px 8px;
+  border-block: 1px solid var(--border); background: var(--bg);
+  color: var(--muted); overflow-wrap: anywhere;
+}
+.ir-summary button { padding: 2px; border: none; color: var(--accent); overflow-wrap: anywhere; }
+.ir-summary .ir-definition { font: 600 13px var(--mono); }
+.ir-summary .ir-binding { color: var(--amber); }
+.ir-summary .ir-clear { margin-left: auto; }
+.ir-direct::before, .ir-binding::before {
+  content: ""; display: inline-block; width: 18px; vertical-align: middle;
+  border-top: 2px solid currentColor; margin-right: 5px;
+}
+.ir-binding::before { border-top-style: dashed; }
+.ir-row { scroll-margin-top: 68px; }
+@media (max-width: 500px) {
+  .ir-tree, .ir-children { margin-left: 4px; font-size: 12px; }
+  .ir-row { column-gap: 5px; }
+  .ir-controls { gap: 4px; }
+  .ir-controls .ir-action { padding: 3px 4px; }
+}

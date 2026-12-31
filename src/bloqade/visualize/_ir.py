@@ -2,9 +2,10 @@
 
 from typing import Any
 from collections import Counter
+from collections.abc import Iterator
 
 from kirin import ir, decl, types
-from kirin.dialects import func
+from kirin.dialects import cf, scf, func
 
 
 def _label(value: object) -> str:
@@ -49,6 +50,34 @@ def _label(value: object) -> str:
 def _operation(op: ir.Statement) -> str:
     name = getattr(op, "name", type(op).__name__)
     return f"{op.dialect.name}.{name}" if op.dialect else name
+
+
+def _bindings(op: ir.Statement) -> Iterator[tuple[int, ir.SSAValue]]:
+    """Pair terminator operand slots with the SSA definitions they feed."""
+    if not isinstance(op, (cf.Branch, cf.ConditionalBranch, scf.Yield)):
+        return
+    block = op.parent_block
+    if block is None or block.last_stmt is not op:
+        return
+    if isinstance(op, scf.Yield):
+        owner = op.parent_stmt
+        if isinstance(owner, scf.IfElse) and len(op.args) == len(owner.results):
+            yield from enumerate(owner.results)
+        return
+
+    # Kirin records separate operand slices for the two arms. In particular,
+    # the condition is not passed unless it also occurs in an argument slice.
+    fields = (
+        ("arguments",)
+        if isinstance(op, cf.Branch)
+        else ("then_arguments", "else_arguments")
+    )
+    if len(op.successors) != len(fields):
+        return
+    for field, target in zip(fields, op.successors):
+        slots = range(len(op.args))[op.args.get_slice(field)]
+        if target.parent_node is op.parent_region and len(slots) == len(target.args):
+            yield from zip(slots, target.args)
 
 
 def describe_ir(method: ir.Method) -> dict[str, Any]:
@@ -182,6 +211,12 @@ def describe_ir(method: ir.Method) -> dict[str, Any]:
     return {
         "name": method.sym_name or "<anonymous>",
         "nodes": nodes,
+        "bindings": [
+            (key, slot, values[dest])
+            for op, key in statements.items()
+            for slot, dest in _bindings(op)
+            if dest in values and not isinstance(op.args[slot], ir.DeletedSSAValue)
+        ],
         "detached": list(detached.values()),
         "values": [describe_value(v, index) for v, index in values.items()],
     }

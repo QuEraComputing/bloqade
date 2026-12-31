@@ -9,7 +9,7 @@ from kirin.dialects import py
 
 from bloqade import squin, visualize
 
-from .test_ir_view import pending
+from .test_ir_view import merge, nested, pending
 from .test_kernel_views import feedback
 
 _browser = os.environ.get("BLOQADE_TEST_BROWSER")
@@ -123,6 +123,10 @@ def test_statement_lifecycle_and_operand_slot_navigation(tmp_path):
         """
         const detail = key => all('.ir-inspector .ir-key')
           .find(el => el.textContent === key)?.nextElementSibling;
+        find('[data-node=s1] .ir-use').click();
+        check(all('.ir-edge').length === 2 &&
+          all('[data-node=d0] [data-trace=use]').length === 2, 'two detached slots');
+        find('.ir-clear').click();
         find('[data-node=s0] .ir-name').click();
         check(detail('State').textContent === 'Method root', 'root is not detached');
         find('[data-node=s1] .ir-name').click();
@@ -141,6 +145,77 @@ def test_statement_lifecycle_and_operand_slot_navigation(tmp_path):
         check(detail('Result 0') && !detail('Detached uses'), 'independent result uses');
         detail('Operand 0').querySelector('button').click();
         check(detail('State').textContent === 'Attached', 'follow definition back');
+        """,
+    )
+
+
+@pytest.mark.parametrize(("method", "name"), [(merge, "%y"), (nested, "%result")])
+def test_selected_value_connects_branch_inputs_and_direct_uses(tmp_path, method, name):
+    probe(
+        tmp_path,
+        visualize.pretty_print(method),
+        f"const selected = '{name}';"
+        + """
+        const tokens = () => all('.ir-row .ir-use');
+        const token = label => tokens().find(b => b.textContent === label);
+        const count = kind => all('.ir-edge[data-kind=' + kind + ']').length;
+        const def = token(selected);
+        check(!find('.ir-edge') && !find('[data-trace]'), 'no initial trace');
+        def.click();
+        check(def.dataset.trace === 'definition' && count('bind') === 2, 'merge');
+        check(count('use') === 3 && find('.ir-direct').textContent === '1 use',
+          'two branch producers, one use of the selected value');
+        check(all('.ir-row [aria-pressed=true]').length === 2, 'only chosen value');
+        check(token(selected+'#2').dataset.trace === 'binding' &&
+          token(selected+'#3').dataset.trace === 'binding', 'both branches');
+        check(!token('%x').dataset.trace, 'no unrelated transitive trace');
+        const incoming = find('.ir-binding');
+        incoming.click();
+        const first = document.activeElement;
+        incoming.click();
+        check(first !== document.activeElement && first.dataset.trace === 'binding' &&
+          document.activeElement.dataset.trace === 'binding', 'visit both inputs');
+        const toggle = find('.ir-toggle input');
+        toggle.click();
+        check(!find('.ir-edge') && find('.ir-definition').textContent === selected,
+          'hide arrows without losing selection');
+        toggle.click();
+        check(count('bind') === 2, 'restore arrows');
+        token(selected+'#2').click();
+        check(count('bind') === 1 && count('use') === 1 &&
+          find('.ir-binding').textContent === '1 outgoing', 'one branch only');
+        find('.ir-binding').click();
+        check(document.activeElement === def, 'follow forwarded value');
+        def.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape', bubbles:true}));
+        check(!find('.ir-edge') && !find('[data-trace]'), 'escape clears');
+        """,
+    )
+
+
+def test_repeated_slots_remain_navigable_after_folding(tmp_path):
+    probe(
+        tmp_path,
+        visualize.pretty_print(nested),
+        """
+        const x = all('.ir-use').find(el => el.textContent === '%x');
+        x.click();
+        check(find('.ir-direct').textContent === '2 uses', 'duplicate operands');
+        const paths = all('.ir-edge');
+        check(paths.length === 2 && paths[0].getAttribute('d') !== paths[1].getAttribute('d'),
+          'distinct endpoints');
+        const next = find('.ir-direct');
+        all('.ir-action')[0].click();
+        check(!find('.ir-edge'), 'no arrows to folded rows');
+        next.click();
+        const first = document.activeElement;
+        check(first.checkVisibility() && all('.ir-edge').length === 2, 'unfold use');
+        next.click();
+        check(document.activeElement !== first && document.activeElement.textContent === '%x',
+          'visit next slot');
+        find('.ir-definition').click();
+        check(document.activeElement === x, 'jump to definition');
+        x.click();
+        check(!find('.ir-edge') && !find('[data-trace]'), 'click again clears');
         """,
     )
 
