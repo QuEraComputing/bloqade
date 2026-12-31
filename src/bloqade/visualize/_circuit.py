@@ -113,7 +113,7 @@ class _Circuit:
         if message not in self.warnings:
             self.warnings.append(message)
         if nodes is not None:
-            nodes.append(dict(kind="note", label=message))
+            nodes.append({"kind": "note", "label": message})
 
     def wire(self, label: str | None = None) -> _Wire:
         """Assign each allocation a unique diagram row."""
@@ -174,12 +174,12 @@ class _Circuit:
             if len(set(wires)) != len(wires):
                 self.warn(f"{name} uses a wire more than once.", nodes)
                 continue
-            node = dict(
-                kind="gate",
-                name=name,
-                wires=wires,
-                params=[_text(v) for v in args[:-width]],
-            )
+            node = {
+                "kind": "gate",
+                "name": name,
+                "wires": wires,
+                "params": [_text(v) for v in args[:-width]],
+            }
             if isinstance(stmt, qubit.stmts.Measure):
                 result = f"m{self.measurements}"
                 self.measurements += 1
@@ -202,12 +202,12 @@ class _Circuit:
         )
         if body and id(callee) not in self.library:
             nodes.append(
-                dict(
-                    kind="call",
-                    name=callee.sym_name or "kernel",
-                    wires=_used(body),
-                    body=body,
-                )
+                {
+                    "kind": "call",
+                    "name": callee.sym_name or "kernel",
+                    "wires": _used(body),
+                    "body": body,
+                }
             )
         else:
             nodes.extend(body)
@@ -334,7 +334,7 @@ class _Circuit:
                 self.warn("Early return in loop. Later iterations omitted.")
                 break
         if iterations and any(iterations):
-            node: dict[str, Any] = dict(kind="loop", label=label, count=count)
+            node: dict[str, Any] = {"kind": "loop", "label": label, "count": count}
             if returned or any(body != iterations[0] for body in iterations[1:]):
                 node["iterations"] = iterations
             else:
@@ -444,4 +444,4 @@ def describe_circuit(method: ir.Method) -> dict[str, Any]:
         circuit.block(entry, {}, (method, *args), nodes, 0)
     except (_Limit, OverflowError) as error:
         circuit.warn(str(error), nodes)
-    return dict(wires=circuit.wires, nodes=nodes, warnings=circuit.warnings)
+    return {"wires": circuit.wires, "nodes": nodes, "warnings": circuit.warnings}
